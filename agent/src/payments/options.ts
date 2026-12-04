@@ -63,7 +63,7 @@ const num = (v: string | undefined, fallback: number) => {
 /** Price of `GET /v1/quote` in USD. */
 export const quotePriceUsd = () => num(process.env.X402_QUOTE_PRICE_USD, 0.01);
 /** HBAR/USD used to price HBAR options. Stub; a live feed (SaucerSwap / Chainlink) replaces it. */
-export const hbarUsd = () => num(process.env.X402_HBAR_USD, 0.25);
+export const hbarUsd = () => num(process.env.X402_HBAR_USD, 0.048);
 
 /** USD amount -> x402 Price. USDC uses the scheme's "$" parser; HBAR is tinybars on asset 0.0.0. */
 export function priceFor(opt: PaymentOption, usd: number): Price {
