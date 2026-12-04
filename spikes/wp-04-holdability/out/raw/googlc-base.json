@@ -1,0 +1,20 @@
+{
+  "a_whale_to_freshEOA_err": "0x",
+  "a_whale_to_freshEOA_ok": true,
+  "b_whale_to_contract_err": "0x",
+  "b_whale_to_contract_ok": true,
+  "c_contract_to_freshEOA_err": "0x",
+  "c_contract_to_freshEOA_ok": true,
+  "chainid": 8453,
+  "d0_contract_approve_err": "0x",
+  "d0_contract_approve_ok": true,
+  "d1_transferFrom_contract_to_spender_err": "0x",
+  "d1_transferFrom_contract_to_spender_ok": true,
+  "d2_transferFrom_contract_to_thirdEOA_err": "0x",
+  "d2_transferFrom_contract_to_thirdEOA_ok": true,
+  "fork_block": 66019704,
+  "funded_contract_via_deal": false,
+  "label": "googlc-base",
+  "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+  "whale": "0x16c70F04C3080a127486Cdf5a4C33c066bBF47C3"
+}
