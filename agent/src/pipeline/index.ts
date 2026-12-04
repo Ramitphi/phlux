@@ -96,6 +96,24 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** Quotes this far from the reference (bps) are dropped as outliers. Env: MAX_QUOTE_DIVERGENCE_BPS. */
+export function maxQuoteDivergenceBps(env: Record<string, string | undefined> = process.env) {
+  const n = Number(env.MAX_QUOTE_DIVERGENCE_BPS);
+  return env.MAX_QUOTE_DIVERGENCE_BPS && Number.isFinite(n) && n > 0 ? n : 1000;
+}
+
+/** Splits quotes into those within `maxBps` of the reference and outliers. No reference: keep all. */
+export function dropOutliers(quotes: Quote[], refPrice: number | null, maxBps: number) {
+  const kept: Quote[] = [];
+  const outliers: { quote: Quote; pct: number }[] = [];
+  for (const q of quotes) {
+    const bps = refPrice ? (Math.abs(q.avgPrice - refPrice) / refPrice) * 10_000 : 0;
+    if (refPrice && !(bps <= maxBps)) outliers.push({ quote: q, pct: bps / 100 });
+    else kept.push(q);
+  }
+  return { kept, outliers };
+}
+
 const units = (x: number, decimals: number) => BigInt(Math.floor(x * 10 ** decimals)).toString();
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -212,11 +230,11 @@ export async function quotePipeline(
   );
   const [ref, cash] = await Promise.all([refP, cashP]);
 
-  const quotes: Quote[] = [];
+  const allQuotes: Quote[] = [];
   const errors: PipelineResponse['errors'] = [];
   settled.forEach((s, i) => {
     const j = jobs[i]!;
-    if (s.status === 'fulfilled') quotes.push(s.value);
+    if (s.status === 'fulfilled') allQuotes.push(s.value);
     else
       errors.push({
         venue: j.venue.kind,
@@ -225,6 +243,22 @@ export async function quotePipeline(
         error: errMsg(s.reason),
       });
   });
+
+  // Thin or broken pools quote far from the reference; report them as errors, never rank them.
+  const maxBps = maxQuoteDivergenceBps();
+  const { kept: quotes, outliers } = dropOutliers(allQuotes, ref?.price ?? null, maxBps);
+  const pctFmt = (pct: number) => Math.round(pct).toLocaleString('en-US');
+  for (const { quote: q, pct } of outliers)
+    errors.push({
+      venue: q.venue,
+      chain: q.chain,
+      token: q.token.symbol,
+      error: `price ${pctFmt(pct)}% off reference (thin pool?)`,
+    });
+  const outlierNotes = outliers.map(
+    ({ quote: q, pct }) =>
+      `dropped ${q.venue} · ${q.chain} · ${q.token.symbol}: $${q.avgPrice.toFixed(2)} is ${pctFmt(pct)}% off the $${ref!.price.toFixed(2)} reference (limit ${maxBps} bps; thin pool?)`,
+  );
 
   const reference = ref
     ? {
@@ -250,12 +284,15 @@ export async function quotePipeline(
       ranked: mockRows(asset),
       decision: 'wait',
       hcs: { status: 'skipped' },
-      reasons: ['mock: no live venue quote available; rows are illustrative, not market data'],
+      reasons: [
+        'mock: no live venue quote available; rows are illustrative, not market data',
+        ...outlierNotes,
+      ],
     };
   }
 
   // No vault => every chain counts as funded, so rebalance cost is left out (said in reasons).
-  const notes: string[] = [];
+  const notes: string[] = [...outlierNotes];
   let cashByChain: CashByChain;
   if (cash) cashByChain = cash;
   else {
