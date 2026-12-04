@@ -51,11 +51,19 @@ export function agentCard({ baseUrl, options = PAYMENT_OPTIONS, payTo }: AgentCa
         tags: ['x402', 'paid'],
         examples: ['/v1/quote?asset=GOOGL&side=buy&notionalUsd=100'],
       },
+      {
+        id: 'quote-preview',
+        name: 'Quote preview',
+        description:
+          'GET /v1/preview/quote?asset=GOOGL&side=buy&notionalUsd=50 → same ranking, free, notional ≤ $100, rate-limited, not logged',
+        tags: ['free', 'preview'],
+        examples: ['/v1/preview/quote?asset=GOOGL&side=buy&notionalUsd=50'],
+      },
     ],
     'x-ens': ENS_NAME,
     'x-x402': {
       configured: Boolean(payTo),
-      pricingUsd: { 'GET /v1/quote': quotePrice },
+      pricingUsd: { 'GET /v1/quote': quotePrice, 'GET /v1/preview/quote': 0 },
       accepts: enabledOptions(options).map((o) => ({
         id: o.id,
         network: o.network,
