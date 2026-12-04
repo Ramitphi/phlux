@@ -19,6 +19,19 @@
 
 Packages that touch different folders can run in parallel. Packages that depend on each other wait for the earlier one to merge.
 
+## Folder ownership (conflict-free parallel work)
+
+| Owner | Folders / files |
+|---|---|
+| Orchestrator | `README.md`, `CLAUDE.md`, `docs/*.md` |
+| WP-02 | root `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, lint/format config, root `.env.example`, `config/` scaffold + `config/src/types.ts` |
+| WP-03…06 | `spikes/wp-0X-*/` (one folder each, self-contained) |
+| WP-07…09 | `contracts/` |
+| WP-10…19 | `agent/src/<module>/` (one module folder per package) |
+| WP-20 | `agent/src/ens/`, `contracts/` none |
+| WP-21…23 | `web/src/app/<route>/` (one route per package) |
+| everyone | their own `docs/provenance/WP-XX.md` |
+
 ## Work package board
 
 Status: ⬜ todo · 🟨 in progress · 🟦 in review · ✅ merged
@@ -26,7 +39,8 @@ Status: ⬜ todo · 🟨 in progress · 🟦 in review · ✅ merged
 | ID | Package | Depends on | Status |
 |---|---|---|---|
 | WP-00 | Plan docs (PRD, architecture, chains, bounties) | — | ✅ #1 |
-| WP-01 | Workflow rules (`CLAUDE.md`, this file) + SODAX venue in plan | WP-00 | 🟦 |
+| WP-01 | Workflow rules (`CLAUDE.md`, this file) + SODAX venue in plan | WP-00 | ✅ #2 |
+| WP-01b | Conflict-free parallel rules (ownership, per-PR provenance) | WP-01 | 🟦 |
 | WP-02 | Monorepo scaffold (pnpm workspaces, `config/`, lint, `.env.example`) | WP-01 | ⬜ |
 | WP-03 | Spike A: stock token addresses + Uniswap quotes on ETH/BNB/Base/Robinhood | WP-02 | ⬜ |
 | WP-04 | Spike B: can a contract hold Ondo / Coinbase / Robinhood tokens? (fork test) | WP-02 | ⬜ |
