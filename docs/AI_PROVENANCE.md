@@ -1,6 +1,8 @@
 # AI Provenance Log
 
-ETHGlobal requires builders to disclose how AI was used and to separate AI output from human decisions. This file is updated with every work session.
+ETHGlobal requires builders to disclose how AI was used and to separate AI output from human decisions.
+
+This file is the **index**, maintained by the orchestrator session. Each work-package PR adds its own detailed log in [`docs/provenance/WP-XX.md`](./provenance/) so parallel PRs never conflict.
 
 **Tools used:** Claude Code (coding agent; research, docs, code), Gemini (the product's runtime agent LLM, not used for building).
 
@@ -48,3 +50,7 @@ ETHGlobal requires builders to disclose how AI was used and to separate AI outpu
 - Builder merged PR #1 (plan docs).
 - Builder asked about buying stocks on Hedera via SODAX and shared the Hedera SODAX case study (hedera.com is not reachable from this environment, so the AI used search results and SODAX docs instead).
 - Builder required the AI to act as the orchestrator, with sub-sessions and small PRs. The AI added `CLAUDE.md` (rules every session loads) and `docs/WORKFLOW.md` (roles + work-package board WP-00…WP-25).
+
+### Session 1 (cont.): PR #3
+- Builder approved the orchestrated sub-session flow and asked for parallel execution with modular, conflict-free PRs that merge independently.
+- AI added the merge-without-conflicts rules to `CLAUDE.md` (folder ownership, per-PR provenance files, self-contained spikes) and requested the network hosts the sessions need; the builder approved them in two batches.
