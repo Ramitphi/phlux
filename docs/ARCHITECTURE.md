@@ -1,6 +1,6 @@
 # Phlux: Architecture
 
-> v0.1 · 2026-12-04 · see [PRD.md](./PRD.md) for scope, [CHAINS.md](./CHAINS.md) for chain choices.
+> v0.2 · 2026-12-04 (OpenAI, Hedera mainnet, no BNB, x402 API) · see [PRD.md](./PRD.md) for scope, [CHAINS.md](./CHAINS.md) for chain choices.
 
 ## 1. Overview
 
@@ -10,12 +10,13 @@
    wallet: owner key ───▶ │  Next.js · wallet connect · intent box ·     │
                           │  quotes table · decision timeline · portfolio│
                           └───────────────┬──────────────────────────────┘
-                                          │ REST / SSE
+                                          │ REST / SSE (web = one API client)
+                                          │ ◀── other AI agents: x402-paid HTTP API (§2.6)
                           ┌───────────────▼──────────────────────────────┐
                           │              Agent Service (Node/TS)         │
                           │                                              │
                           │  ┌────────────┐   tool calls  ┌───────────┐  │
-                          │  │ Gemini LLM │ ◀───────────▶ │  Tools    │  │
+                          │  │ OpenAI LLM │ ◀───────────▶ │  Tools    │  │
                           │  │ (planner)  │               │  layer    │  │
                           │  └────────────┘               └─────┬─────┘  │
                           │  Policy engine (offchain pre-check) │        │
@@ -24,10 +25,11 @@
             ┌──────────────────┬──────────────────┬─────────────┼──────────────┬───────────────┐
             ▼                  ▼                  ▼             ▼              ▼               ▼
    Uniswap Trading API   Price oracle      Bridge API      EVM RPCs       Hedera SDK        ENS
-   (quotes + calldata)   (Chainlink/Pyth   (CCTP, LI.FI)   (Ethereum,     HCS topic =       *.phlux.eth
-   ETH, BNB, Base, RH    equity feeds)     USDC rebalance  BNB, Base, RH) decision log;     text records
+   (quotes + calldata)   (Chainlink/Pyth   (CCTP, LI.FI)   (Ethereum,     HCS topic =       *.phluxtrade.eth
+   ETH, Base, RH         equity feeds)     cash rebalance  Base, RH)      decision log;     text records
                                                                           HSS schedules;
-                                                                          Hedera DeFi action
+                                                                          SODAX stock buys;
+                                                                          x402 settlement
                                                     │
                           ┌─────────────────────────▼────────────────────────┐
                           │  PhluxVault (one per user per chain, same addr)  │
@@ -52,7 +54,7 @@ agent        : Phlux agent key (trade-only)
 paused       : owner kill switch
 
 allowedTarget[address]  : DEX routers, Permit2, bridge contracts
-allowedToken[address]   : USDC + whitelisted stock tokens
+allowedToken[address]   : cash token (USDC; USDG on Robinhood Chain) + whitelisted stock tokens
 maxTradeUsdc            : per-trade cap (in USDC units)
 dailyCapUsdc            : rolling 24h cap on USDC spent by agent
 
@@ -70,24 +72,22 @@ bridgeCash(target, data, amount)  onlyAgent          // USDC rebalance
 withdraw(token, amount)          onlyOwner → owner
 setPolicy(...), setAgent(...), pause()/unpause()   onlyOwner
 ```
-Trades above `maxTradeUsdc` revert onchain. The UI then asks the owner to approve: the owner calls `execute` directly, or raises the cap for one transaction. This gives us the "allowed vs. rejected action" demo for free.
+Trades above `maxTradeUsdc` revert onchain. The agent escalates to the owner, who runs the trade with `ownerExecute` (WP-07c) or raises the cap for one transaction. This gives us the "allowed vs. rejected action" demo for free.
 
 *Known limitation:* a bridge's calldata can't be fully verified onchain (receiver address). This is mitigated by allowlisting bridge contracts and a separate low daily bridge cap. It's documented in the security note.
-
-*Stretch:* replace the bespoke policy with a **Bloxchain Governed Account**.
 
 *Forward-compatible hook (roadmap / stretch):* `settleFill(filler, amount, fillId)` lets the agent repay an allowlisted **Phlux filler** address (within caps) after it has observed delivery on another chain. The builder's float then covers only cash *shortfalls* on the cheapest chain. It is not needed for the MVP.
 
 ### 2.2 Agent service (`agent/`, TypeScript)
 
-- **LLM:** Gemini (function calling). The LLM plans and explains; **it never signs**. All transactions go through deterministic code paths that re-check policy.
+- **LLM:** OpenAI (Responses API, structured output); model set by `OPENAI_MODEL` (default `gpt-5.5`), with a deterministic parser as fallback. The LLM plans and explains; **it never signs**. All transactions go through deterministic code paths that re-check policy.
 - **Tools:**
 
 | Tool | Does |
 |---|---|
 | `parse_intent(text)` | NL → `{asset, side, notionalUsd, maxSlippageBps, urgency}` |
 | `get_reference_price(asset)` | Oracle price + market status (open/closed, next open) |
-| `get_quotes(asset, side, notional)` | For every accepted issuer token on Ethereum, BNB, Base and Robinhood Chain: a Uniswap Trading API quote (Aerodrome adapter on Base if needed). Solana: read-only Jupiter quote. |
+| `get_quotes(asset, side, notional)` | For every accepted issuer token on Ethereum, Base and Robinhood Chain: a Uniswap Trading API quote; on Hedera: a SODAX quote. Solana: read-only Jupiter quote. |
 | `estimate_gas_usd(chain, route)` | Gas × native-token price |
 | `get_vault_balances(user)` | USDC + stock balances per chain |
 | `rank_venues(...)` | **Deterministic** effective-price ranking (see §3) |
@@ -102,32 +102,47 @@ Trades above `maxTradeUsdc` revert onchain. The UI then asks the owner to approv
 
 ### 2.3 Hedera
 
-- **Agent account** on Hedera (the agent's own identity and fee payer).
+- **Agent account** on **Hedera mainnet** (`HEDERA_NETWORK=mainnet`, the decided default): `0.0.10977024` (ECDSA), the agent's identity and fee payer.
 - **HCS topic per agent**: append-only decision log. Each message is:
   ```json
-  {"v":1,"agent":"alice.phlux.eth","ts":"…","intent":"buy $200 GOOGL",
+  {"v":1,"agent":"alice.phluxtrade.eth","ts":"…","intent":"buy $200 GOOGL",
    "reference":{"src":"pyth","px":…,"marketOpen":false},
-   "quotes":[{"chain":"bnb","px":…,"gasUsd":…,"effective":…}, …],
-   "decision":"execute","chain":"bnb","reasoning":"…","tx":"0x…"}
+   "quotes":[{"chain":"base","px":…,"gasUsd":…,"effective":…}, …],
+   "decision":"execute","chain":"base","reasoning":"…","tx":"0x…"}
   ```
-- **DeFi action on Hedera:** Hedera has no tradable tokenized-stock AMM liquidity (verified 2026-12-04), so the agent manages its **own operating treasury** there: it swaps HBAR ↔ USDC on SaucerSwap within limits, to fund HCS fees and gas top-ups. Stretch: SODAX intent SDK to buy stocks from Hedera USDC. See CHAINS.md §4.
+- **DeFi action on Hedera:** stock buys via **SODAX** intent swaps (Hedera has no tokenized-stock AMM liquidity), ranked against the Uniswap venues. Fallback: the agent swaps HBAR ↔ USDC on SaucerSwap for its own treasury. See CHAINS.md §4.
 - Optional: ERC-8004 / HCS-14 agent identity registration.
 
 ### 2.4 ENS
 
-- Parent name `phlux.eth` (mainnet if affordable, else Sepolia). Each user's agent is a subname, `<handle>.phlux.eth`.
+- Parent name `phluxtrade.eth`, registered via ENSv2 (`phlux.eth` was taken). Each user's agent is a subname, `<handle>.phluxtrade.eth`, issued via Durin (L2 registry on Base).
 - Text records (following ENSIP-26/28/31 where applicable):
-  - `agent.vault.eip155:1`, `agent.vault.eip155:56`: vault address per chain
+  - `agent.vault.eip155:1`, `agent.vault.eip155:8453`, `agent.vault.eip155:4663`: vault address per chain
   - `agent.hcs.topic`: the HCS decision-log topic ID
   - `agent.assets`: supported stock tokens
   - `agent.owner`: the owner address
-  - payment preference: USDC on the listed chains
+  - payment preference: USDC (USDG on Robinhood Chain) on the listed chains
   - `url` / agent card endpoint
 - The web app resolves everything via ENS (no hard-coded addresses), which satisfies the ENS "functional, not cosmetic" rule.
 
 ### 2.5 Web app (`web/`, Next.js on Vercel)
 
-Pages: **Onboard** (connect → create agent: vaults + ENS + HCS topic) · **Invest** (intent box → live quotes table → agent reasoning → execute / approve) · **Portfolio** (per-chain holdings, unified value) · **Activity** (HCS-backed decision timeline with explorer links) · **Policy** (caps, assets, pause, withdraw).
+The web app is just another client of the agent API (§2.6). Pages: **Onboard** (connect → create agent: vaults + ENS + HCS topic) · **Invest** (intent box → live quotes table → agent reasoning → execute / approve) · **Portfolio** (per-chain holdings, unified value) · **Activity** (HCS-backed decision timeline with explorer links) · **Policy** (caps, assets, pause, withdraw).
+
+### 2.6 Agent API (x402)
+
+Any AI agent can use Phlux without the UI. The agent service exposes an HTTP API (`agent/src/api/`) and charges per request with x402 (`agent/src/payments/`):
+
+| Endpoint | Paid | Does |
+|---|---|---|
+| `GET /v1/quote` | yes | Live pipeline: venues → reference → ranking → policy → HCS log |
+| `GET /v1/preview/quote` | free (≤ $100) | Same ranking, for trying the API |
+| `POST /v1/ask` | yes | Natural language → intent → live quote → explanation |
+| `POST /v1/orders` | yes | Pay and deliver: SODAX buy on Hedera, delivered to the payer (in progress) |
+| `/v1/agents` | — | ENS-backed agent directory (in progress) |
+| `/.well-known/agent.json` | free | A2A agent card |
+
+v1 payments: **Hedera USDC + HBAR** via the Blocky402 facilitator. Payment options are a config list, so enabling Base/CDP later is a config change. Hosting: a Vercel project for the API (root `agent`, bundled by `agent/scripts/vercel-build.ts`) and the Vercel project `phlux` for the web app (root `web`).
 
 ## 3. Decision model
 
@@ -141,6 +156,7 @@ effective_c = q_c × (1 + (gas_c + rebal_c) / S)
 premium_c  = q_c / P_ref − 1          (P_ref = oracle price)
 ```
 
+- **Reference:** Chainlink is primary (Base has 24/7 GOOGL/NVDA/TSLA feeds); Pyth is a cross-check when a key is present.
 - **Deterministic code** computes and ranks `effective_c`. The **LLM** decides *whether and when* to act. For example, it can wait if every venue is at a premium while the market is closed and urgency is low, split the order, or escalate. It also explains the trade-off.
 - **Relocation rule:** relocate X from A to B if `bid_A − ask_B > gas_A + gas_B + fees + buffer`. The LLM confirms with context, e.g. not right before the market opens when gaps are about to close anyway.
 
@@ -150,7 +166,7 @@ premium_c  = q_c / P_ref − 1          (P_ref = oracle price)
 
 **Invest:** intent → parse → reference price + quotes (parallel) → rank → LLM decision → policy check → `vault.execute` on the chosen chain → confirm → HCS log → UI update.
 
-**Over-limit:** policy says over cap → the agent explains and requests approval → the owner signs in the UI → executes → logged as `approved_by_owner`.
+**Over-limit:** policy says over cap → the agent explains and escalates → the owner calls `ownerExecute` from the UI → logged as `approved_by_owner`.
 
 **Background:** scheduler → cash-weight check → `bridgeCash` if needed → relocation scan → execute if the rule passes → HCS log.
 
@@ -170,10 +186,10 @@ Hackathon simplification: one agent key held by the backend (env secret). Roadma
 
 ```
 contracts/   Foundry: PhluxVault, PhluxVaultFactory, tests, deploy scripts
-agent/       TS service: tools, policy, scheduler, Gemini client, HCS/ENS clients
+agent/       TS service: x402 API, tools, policy, scheduler, OpenAI client, HCS/ENS clients
 web/         Next.js app
 docs/        PRD, architecture, chains, AI provenance, context
-FEEDBACK.md  Uniswap (+ Bloxchain if entered) builder feedback
+FEEDBACK.md  Uniswap builder feedback
 ```
 
 ## 7. Tech choices
@@ -181,10 +197,11 @@ FEEDBACK.md  Uniswap (+ Bloxchain if entered) builder feedback
 | Area | Choice | Why |
 |---|---|---|
 | Contracts | Solidity + Foundry | Fast tests, deterministic deploys |
-| Agent | TypeScript, `@google/genai` (Gemini) | One language across agent + web; builder's LLM choice |
+| Agent | TypeScript, `openai` (OpenAI) | One language across agent + web; builder's LLM choice (switched from Gemini) |
 | EVM client | viem | Typed, multi-chain |
 | Hedera | `@hashgraph/sdk` (+ Hedera Agent Kit if useful) | HCS / HSS / accounts |
-| Swaps | Uniswap Trading API | Ondo stocks routed on Ethereum + BNB; bounty fit |
-| Bridge | LI.FI API | Covers Ethereum ↔ BNB (CCTP doesn't move BNB USDC) |
-| Oracle | Pyth (equity feeds) — ⚠️ verify | Live reference price + market hours |
-| Hosting | Vercel (web) + a small Node host for the agent/scheduler | Live URL for judges |
+| Swaps | Uniswap Trading API (EVM) · SODAX (Hedera) | Ethereum, Base, Robinhood Chain; Hedera stock buys |
+| Bridge | CCTP / LI.FI API | Cash rebalancing between EVM chains |
+| Oracle | Chainlink (primary) + Pyth (cross-check) | Live reference price + market hours |
+| Payments | x402 via Blocky402 (Hedera USDC/HBAR) | Agents pay per request without accounts |
+| Hosting | Vercel: `phlux` (web, root `web`) + agent API project (root `agent`) | Live URL for judges |
