@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { ChainKey, DecisionRecord, VenueKind } from '@phlux/config';
 
-const chain = z.enum(['ethereum', 'bnb', 'base', 'robinhood', 'hedera', 'solana'] satisfies ChainKey[]);
+const chain = z.enum(['ethereum', 'base', 'robinhood', 'hedera', 'solana'] satisfies ChainKey[]);
 const venue = z.enum(['uniswap', 'sodax', 'aerodrome', 'jupiter'] satisfies VenueKind[]);
 
 export const decisionRecordSchema = z.object({
