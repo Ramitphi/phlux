@@ -28,9 +28,15 @@ Packages that touch different folders can run in parallel. Packages that depend 
 | WP-03…06 | `spikes/wp-0X-*/` (one folder each, self-contained) |
 | WP-07…09 | `contracts/` |
 | WP-10…19 | `agent/src/<module>/` (one module folder per package) |
-| WP-20 | `agent/src/ens/`, `contracts/` none |
+| WP-20 | `agent/src/ens/` |
 | WP-21…23 | `web/src/app/<route>/` (one route per package) |
 | everyone | their own `docs/provenance/WP-XX.md` |
+
+## Waves
+
+- **Wave 1 (parallel now):** WP-02, WP-03, WP-04, WP-05, WP-06, WP-07. They touch disjoint folders.
+- **Wave 2 (after WP-02 merges):** WP-10, WP-14, WP-21, and WP-08 after WP-07.
+- **Wave 3:** adapters and engine (WP-11…WP-15, WP-19), then planner/executor/UI.
 
 ## Work package board
 
@@ -41,12 +47,12 @@ Status: ⬜ todo · 🟨 in progress · 🟦 in review · ✅ merged
 | WP-00 | Plan docs (PRD, architecture, chains, bounties) | — | ✅ #1 |
 | WP-01 | Workflow rules (`CLAUDE.md`, this file) + SODAX venue in plan | WP-00 | ✅ #2 |
 | WP-01b | Conflict-free parallel rules (ownership, per-PR provenance) | WP-01 | 🟦 |
-| WP-02 | Monorepo scaffold (pnpm workspaces, `config/`, lint, `.env.example`) | WP-01 | ⬜ |
-| WP-03 | Spike A: stock token addresses + Uniswap quotes on ETH/BNB/Base/Robinhood | WP-02 | ⬜ |
-| WP-04 | Spike B: can a contract hold Ondo / Coinbase / Robinhood tokens? (fork test) | WP-02 | ⬜ |
-| WP-05 | Spike C: Hedera (SODAX `/tokens` + test swap, SaucerSwap, HCS topic) | WP-02 | ⬜ |
-| WP-06 | Spike D: Chainlink equity feeds, LI.FI ETH↔BNB quote, ENS name check | WP-02 | ⬜ |
-| WP-07 | `PhluxVault` contract + tests | WP-04 | ⬜ |
+| WP-02 | Monorepo scaffold (pnpm workspaces, `config/`, lint, `.env.example`) | WP-01 | 🟨 |
+| WP-03 | Spike A: stock token addresses + Uniswap quotes on ETH/BNB/Base/Robinhood | — | 🟨 |
+| WP-04 | Spike B: can a contract hold Ondo / Coinbase / Robinhood tokens? (fork test) | — | 🟨 |
+| WP-05 | Spike C: Hedera (SODAX `/tokens` + test swap, SaucerSwap, HCS topic) | — | 🟨 |
+| WP-06 | Spike D: Chainlink equity feeds, LI.FI ETH↔BNB quote, ENS name check | — | 🟨 |
+| WP-07 | `PhluxVault` contract + tests (generic ERC-20s; WP-04 informs token quirks later) | — | 🟨 |
 | WP-08 | `PhluxVaultFactory` (CREATE2, same address) + tests | WP-07 | ⬜ |
 | WP-09 | Deploy scripts (fork → mainnet) | WP-08 | ⬜ |
 | WP-10 | Agent skeleton + config loading + venue interface | WP-02 | ⬜ |
