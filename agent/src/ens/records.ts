@@ -1,0 +1,82 @@
+// Record schema for Phlux agent names (<handle>.phluxtrade.eth). Pure: no network.
+// Keys follow ENSIP-26 (agent records, Draft) where one exists, ENSIP-5 for url/description,
+// and `phlux.*` otherwise. ENSIP-26: https://docs.ens.domains/ensip/26
+// Addresses use ENSIP-9/11 coin types: https://docs.ens.domains/ensip/11
+import { normalize } from 'viem/ens';
+import { toCoinType, type Address } from 'viem';
+import { ASSETS, CHAINS } from '@phlux/config';
+
+/** Parent name the builder registered via the ENSv2 ETHRegistrar (spikes/wp-06-data/out/ens.json). */
+export const DEFAULT_ENS_PARENT = 'phluxtrade.eth';
+
+export const EVM_CHAINS = ['ethereum', 'base', 'robinhood'] as const;
+export type EvmChainKey = (typeof EVM_CHAINS)[number];
+
+/** ENSIP-11 coin type for a chain key (Ethereum = 60, others 0x80000000 | chainId). */
+export const coinTypeFor = (k: EvmChainKey): bigint => toCoinType(CHAINS[k].chainId as number);
+
+export const TEXT_KEYS = {
+  description: 'description',
+  url: 'url', // agent card
+  context: 'agent-context', // ENSIP-26: JSON summary
+  endpointWeb: 'agent-endpoint[web]', // ENSIP-26: x402 HTTP API
+  endpointA2a: 'agent-endpoint[a2a]', // ENSIP-26: A2A agent card
+  hcsTopic: 'phlux.hcs.topic',
+  hederaAccount: 'phlux.hedera.account',
+  capabilities: 'phlux.capabilities', // comma-separated
+  assets: 'phlux.assets', // comma-separated tickers
+  owner: 'phlux.owner',
+} as const;
+
+export const DEFAULT_CAPABILITIES = ['quote', 'rank', 'trade', 'rebalance'];
+
+export interface AgentProfile {
+  handle: string;
+  owner: Address;
+  /** Public base URL of the Phlux API (e.g. PUBLIC_BASE_URL). */
+  baseUrl: string;
+  /** Vault (or agent) address per EVM chain. */
+  addresses?: Partial<Record<EvmChainKey, Address>>;
+  hederaAccountId?: string;
+  hcsTopicId?: string;
+  capabilities?: string[];
+  assets?: string[];
+}
+
+export interface AgentRecords {
+  addresses: Partial<Record<EvmChainKey, Address>>;
+  texts: Record<string, string>;
+}
+
+/** `alice` -> `alice.phluxtrade.eth`. Labels: 3-32 chars of a-z, 0-9, '-'. */
+export function agentName(handle: string, parent = DEFAULT_ENS_PARENT): string {
+  const label = normalize(handle.trim());
+  if (!/^[a-z0-9-]{3,32}$/.test(label)) throw new Error(`invalid handle "${handle}"`);
+  return `${label}.${normalize(parent)}`;
+}
+
+/** A bare handle becomes a subname of `parent`; a dotted name is taken as a full ENS name. */
+export const toEnsName = (input: string, parent = DEFAULT_ENS_PARENT): string =>
+  input.includes('.') ? normalize(input.trim()) : agentName(input, parent);
+
+export function buildRecords(agent: AgentProfile, parent = DEFAULT_ENS_PARENT): AgentRecords {
+  const name = agentName(agent.handle, parent);
+  const base = agent.baseUrl.replace(/\/+$/, '');
+  const capabilities = agent.capabilities ?? DEFAULT_CAPABILITIES;
+  const assets = agent.assets ?? [...new Set(ASSETS.map((a) => a.symbol))];
+  const card = `${base}/.well-known/agent.json`;
+  const api = `${base}/v1`;
+  const texts: Record<string, string> = {
+    [TEXT_KEYS.description]: `Phlux trading agent ${name}`,
+    [TEXT_KEYS.url]: card,
+    [TEXT_KEYS.endpointWeb]: api,
+    [TEXT_KEYS.endpointA2a]: card,
+    [TEXT_KEYS.context]: JSON.stringify({ name, capabilities, assets, payments: 'x402' }),
+    [TEXT_KEYS.capabilities]: capabilities.join(','),
+    [TEXT_KEYS.assets]: assets.join(','),
+    [TEXT_KEYS.owner]: agent.owner,
+  };
+  if (agent.hcsTopicId) texts[TEXT_KEYS.hcsTopic] = agent.hcsTopicId;
+  if (agent.hederaAccountId) texts[TEXT_KEYS.hederaAccount] = agent.hederaAccountId;
+  return { addresses: { ...agent.addresses }, texts };
+}
