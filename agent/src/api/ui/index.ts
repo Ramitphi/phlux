@@ -34,7 +34,7 @@ const activityQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).
 
 export interface UiOptions {
   env?: () => Env;
-  /** Pipeline deps; the HCS logger is always stripped (free routes never spend Hedera fees). */
+  /** Pipeline deps; the HCS logger is stripped unless UI_LOG_HCS=true (opt-in Hedera fees). */
   deps?: () => PipelineDeps;
   /** null = deterministic planner only. Omit to build from env. */
   llm?: Llm | null;
@@ -67,7 +67,7 @@ async function cappedAsk(
   if (intent.notionalUsd > PREVIEW_MAX_NOTIONAL_USD) return { tooLarge: true };
   const result = await quotePipeline(
     { asset: intent.asset, side: intent.side, notionalUsd: intent.notionalUsd },
-    { ...deps(), hcs: undefined },
+    deps(),
   );
   const ex = await explain(result, { llm });
   return {
@@ -106,7 +106,9 @@ export function createUiApp(opts: UiOptions = {}): Hono {
       return c.json({ error: 'invalid_body', issues: z.flattenError(parsed.error) }, 400);
     }
     try {
-      const out = await cappedAsk(parsed.data.text, opts.llm, deps);
+      const logHcs = env().UI_LOG_HCS?.trim().toLowerCase() === 'true';
+      const askDeps = () => (logHcs ? deps() : { ...deps(), hcs: undefined });
+      const out = await cappedAsk(parsed.data.text, opts.llm, askDeps);
       if ('tooLarge' in out) {
         return c.json({ error: 'notional_too_large', maxUsd: PREVIEW_MAX_NOTIONAL_USD }, 400);
       }

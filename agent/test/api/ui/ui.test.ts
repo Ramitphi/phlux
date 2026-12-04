@@ -57,6 +57,16 @@ describe('/v1/ui', () => {
       expect(publish).not.toHaveBeenCalled();
     });
 
+    it('UI_LOG_HCS=true logs the decision to HCS', async () => {
+      publish.mockClear();
+      const res = await app({ env: () => ({ UI_LOG_HCS: 'true' }) }).request(
+        '/ask',
+        post({ text: 'buy $50 of googl' }, '2.2.2.2'),
+      );
+      expect(res.status).toBe(200);
+      expect(publish).toHaveBeenCalledTimes(1);
+    });
+
     it('400 notional_too_large above $100 before quoting', async () => {
       const venues = vi.fn(async () => []);
       const res = await app({ deps: () => ({ ...deps(), venues }) }).request(
