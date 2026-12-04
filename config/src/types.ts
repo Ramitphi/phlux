@@ -1,7 +1,7 @@
 // Shared interfaces every Phlux package codes against.
 // See docs/ARCHITECTURE.md §2.2 (tools), §2.3 (HCS decision record), §3 (decision model).
 
-export type ChainKey = 'ethereum' | 'bnb' | 'base' | 'robinhood' | 'hedera' | 'solana';
+export type ChainKey = 'ethereum' | 'base' | 'robinhood' | 'hedera' | 'solana';
 export type ChainKind = 'evm' | 'hedera' | 'solana';
 export type CashRail = 'cctp' | 'lifi' | 'hashport' | 'none';
 
@@ -22,7 +22,11 @@ export interface ChainConfig {
   rpcUrls: string[];
   explorerUrl: string;
   nativeSymbol: string;
-  usdc?: TokenRef;
+  /**
+   * The chain's cash (quote) token the vault holds: USDC on Ethereum/Base/Hedera,
+   * USDG on Robinhood Chain (no Circle USDC there). Undefined = no verified cash token.
+   */
+  cash?: TokenRef;
   cashRail: CashRail;
   /** false = read-only price reference (e.g. Solana in v1). */
   tradeable: boolean;

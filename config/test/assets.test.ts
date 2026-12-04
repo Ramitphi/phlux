@@ -16,7 +16,7 @@ const fixture: Asset[] = [
         source: 'https://example.test',
       },
       {
-        chain: 'bnb',
+        chain: 'base',
         address: '0x02',
         decimals: 18,
         symbol: 'GOOGLon',
@@ -30,14 +30,14 @@ const fixture: Asset[] = [
 
 describe('tokensFor', () => {
   it('returns tokens for the asset on the given chain, case-insensitively', () => {
-    const t = tokensFor('googl', 'bnb', fixture);
+    const t = tokensFor('googl', 'base', fixture);
     expect(t).toHaveLength(1);
     expect(t[0]?.address).toBe('0x02');
   });
 
   it('returns [] for unknown asset or chain', () => {
-    expect(tokensFor('AAPL', 'bnb', fixture)).toEqual([]);
-    expect(tokensFor('GOOGL', 'base', fixture)).toEqual([]);
+    expect(tokensFor('AAPL', 'base', fixture)).toEqual([]);
+    expect(tokensFor('GOOGL', 'robinhood', fixture)).toEqual([]);
   });
 
   it('default registry starts empty', () => {

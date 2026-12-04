@@ -9,7 +9,13 @@ export const base: ChainConfig = {
   rpcUrls: ['https://base-rpc.publicnode.com'],
   explorerUrl: 'https://basescan.org',
   nativeSymbol: 'ETH',
-  usdc: undefined, // TODO(WP-03): verified address
+  // USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses (verified in spikes/wp-03-quotes)
+  cash: {
+    chain: 'base',
+    address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    decimals: 6,
+    symbol: 'USDC',
+  },
   cashRail: 'cctp',
   tradeable: true,
 };
