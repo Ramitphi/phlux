@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAgentsApp, route } from '../../src/api/agents';
+import { createAgentsApp, route, tokenMatches } from '../../src/api/agents';
 import { EnsError, type ResolvedAgent } from '../../src/ens';
 
 const OWNER = '0x02f9be9D8844aFe421fE622025956340963E7a22' as const;
@@ -7,6 +7,11 @@ const post = (body: unknown) => ({
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
+});
+
+const authed = (init: ReturnType<typeof post>, token: string) => ({
+  ...init,
+  headers: { ...init.headers, authorization: `Bearer ${token}` },
 });
 
 describe('/v1/agents', () => {
@@ -61,10 +66,62 @@ describe('/v1/agents', () => {
     const register = vi.fn(async () => {
       throw new EnsError('live_disabled', 'no');
     });
-    const res = await createAgentsApp({ env: {}, register }).request(
+    const res = await createAgentsApp({ env: { ADMIN_TOKEN: 'sekret' }, register }).request(
       '/',
-      post({ handle: 'alice', owner: OWNER, dryRun: false }),
+      authed(post({ handle: 'alice', owner: OWNER, dryRun: false }), 'sekret'),
     );
     expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'live_disabled' });
+  });
+
+  describe('live registration auth', () => {
+    const live = post({ handle: 'alice', owner: OWNER, dryRun: false });
+    const mk = (env: Record<string, string>) => {
+      const register = vi.fn(async () => ({
+        name: 'alice.phluxtrade.eth',
+        resolver: OWNER,
+        to: OWNER,
+        data: '0x' as const,
+        calls: 1,
+        live: true,
+      }));
+      return { register, app: createAgentsApp({ env, register }) };
+    };
+
+    it('refuses with 403 admin_token_required when ADMIN_TOKEN is unset', async () => {
+      const { app, register } = mk({});
+      const res = await app.request('/', authed(live, 'anything'));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: 'admin_token_required' });
+      expect(register).not.toHaveBeenCalled();
+    });
+
+    it('401 without or with a wrong bearer token', async () => {
+      const { app, register } = mk({ ADMIN_TOKEN: 'sekret' });
+      expect((await app.request('/', live)).status).toBe(401);
+      expect((await app.request('/', authed(live, 'wrong'))).status).toBe(401);
+      expect((await app.request('/', authed(live, 'sekret-longer'))).status).toBe(401);
+      expect(register).not.toHaveBeenCalled();
+    });
+
+    it('registers with the right bearer token', async () => {
+      const { app, register } = mk({ ADMIN_TOKEN: 'sekret' });
+      const res = await app.request('/', authed(live, 'sekret'));
+      expect(res.status).toBe(200);
+      expect(register).toHaveBeenCalledWith(expect.objectContaining({ dryRun: false }));
+    });
+
+    it('dry runs need no token', async () => {
+      const { app, register } = mk({ ADMIN_TOKEN: 'sekret' });
+      const res = await app.request('/', post({ handle: 'alice', owner: OWNER }));
+      expect(res.status).toBe(200);
+      expect(register).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }));
+    });
+
+    it('tokenMatches compares exactly', () => {
+      expect(tokenMatches('a', 'a')).toBe(true);
+      expect(tokenMatches('a', 'b')).toBe(false);
+      expect(tokenMatches('', '')).toBe(false);
+    });
   });
 });
