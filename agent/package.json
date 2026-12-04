@@ -6,9 +6,18 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
+    "gen-registry": "tsx scripts/gen-registry.ts",
+    "postinstall": "tsx scripts/gen-registry.ts",
+    "predev": "pnpm run gen-registry",
     "dev": "tsx watch src/main.ts",
+    "prestart": "pnpm run gen-registry",
     "start": "tsx src/main.ts",
+    "pretypecheck": "pnpm run gen-registry",
     "typecheck": "tsc -p tsconfig.json",
+    "prebuild": "pnpm run gen-registry",
+    "build": "tsc -p tsconfig.json",
+    "vercel-build": "tsx scripts/vercel-build.ts",
+    "pretest": "pnpm run gen-registry",
     "test": "vitest run"
   },
   "dependencies": {
@@ -30,6 +39,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
