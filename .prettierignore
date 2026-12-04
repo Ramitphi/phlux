@@ -2,5 +2,8 @@ pnpm-lock.yaml
 node_modules/
 .next/
 dist/
-contracts/lib/
+contracts/
+spikes/
 docs/
+README.md
+CLAUDE.md

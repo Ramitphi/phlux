@@ -46,5 +46,4 @@ spikes/      throwaway feasibility scripts + their findings (README per spike)
 ```
 
 ## Stack
-
 Solidity + Foundry · TypeScript (Node 20+) · viem · `@hashgraph/sdk` · `@google/genai` (Gemini) · Next.js · pnpm workspaces.
