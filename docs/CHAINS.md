@@ -7,6 +7,7 @@
 | Issuer | Chains (native) | Where the liquidity is | Notes |
 |---|---|---|---|
 | **Ondo Global Markets** ("Ondo Stocks", tickers like `GOOGLon`, `AAPLon`) | Ethereum, BNB Chain, Solana | **Uniswap + UniswapX API on Ethereum and BNB Chain** (430+ stocks/ETFs, June 2026); Jupiter on Solana | The **same asset on 2 EVM chains, both reachable via one API**: ideal for v1. Transfer restrictions for some jurisdictions; not for US persons. ⚠️ verify contracts can hold them. |
+| **Robinhood Stock Tokens** + **Ondo (bridged)** on **Robinhood Chain** (Arbitrum-based L2, mainnet since Jul 2026) | Robinhood Chain | **Uniswap (~99% of stock-token DEX liquidity there)**; v2/v3/v4 + UniswapX live | Since Oct 27, 2026: 15 Ondo stocks bridged from Ethereum/BNB, paired against Robinhood's own stock tokens in Uniswap v4 StablePair pools. Gives a **third chain for the same Ondo asset** and a **cross-issuer** comparison (Ondo vs. Robinhood token of the same stock). Not for US persons. ⚠️ verify Uniswap Trading API supports this chain, and the USDC route. |
 | **xStocks** (Backed / Kraken, tickers like `GOOGLx`, `AAPLx`) | Ethereum, Solana, Arbitrum, Optimism, BNB, Mantle, Ink, HyperEVM, Monad, X Layer, TON, Tron | Mostly **Solana** (Raydium/Jupiter); thin elsewhere | Widest chain list, but EVM liquidity is unproven. No Uniswap pools found. ⚠️ verify per-chain pools. |
 | **Swarm** | Hedera (also Plasma) | **Redemption pool** (instant sell for USDC), not an AMM | Apple, Tesla, MicroStrategy etc. Could be the Hedera venue. ⚠️ verify buy side and contract interface. |
 | HashPack × SODAX | Hedera | SODAX-provided liquidity | Robinhood-issued stock tokens surfaced in HashPack (Sept 2026). ⚠️ unclear whether native HTS assets or routed positions. |
@@ -47,6 +48,8 @@ This alone gives real, same-asset, cross-chain price comparison (Ethereum vs. BN
 ### Tier 2: if time allows (EVM, same vault code)
 | Chain | Why | Check |
 |---|---|---|
+| **Robinhood Chain** (top Tier-2 pick) | Same Ondo stocks + Robinhood stock tokens, all on Uniswap; cheap L2 gas; adds cross-issuer arbitrage | ⚠️ Trading API chain support; USDC bridge route; which 15 Ondo tickers |
+| **Mantle** (xStocks, live Apr 2026 via Fluxion DEX) | Another xStocks venue | ⚠️ pool depth; not Uniswap |
 | **Arbitrum / Optimism / Ink** (xStocks) | Cheap gas, CCTP-native USDC → cheap rebalancing | ⚠️ need real xStocks pools with depth |
 | Hedera as a *trading* venue (Swarm) | Makes Hedera a first-class venue, not just the control plane | ⚠️ buy-side availability |
 
@@ -62,6 +65,7 @@ This alone gives real, same-asset, cross-chain price comparison (Ethereum vs. BN
 - [ ] Send a tiny amount of GOOGLon to a freshly deployed contract on BNB. Does it arrive (allowlist check)?
 - [ ] Reference price source: confirm a live equity feed (Pyth or Chainlink) for GOOGL/AAPL, and its off-hours behaviour.
 - [ ] Hedera: is the Swarm redemption pool callable, and what are its buy and sell paths? Otherwise pick the SaucerSwap action.
+- [ ] Robinhood Chain: does the Uniswap Trading API quote there? Which Ondo tickers are bridged, and how deep are the pools?
 - [ ] Bridge: a LI.FI quote for USDC Ethereum ↔ BNB at $50 (fee and time).
 - [ ] ENS: is `phlux.eth` available, and what does it cost? Otherwise choose a name or use Sepolia.
 
@@ -73,4 +77,7 @@ This alone gives real, same-asset, cross-chain price comparison (Ethereum vs. BN
 - Ondo on Solana: https://solana.com/news/ondo-global-markets-tokenized-stocks-etfs-solana
 - Swarm on Hedera: https://thedefiant.io/news/defi/swarm-launches-defi-compatible-tokenized-stocks-on-hedera · https://hedera.com/case-study/swarm/
 - HashPack × SODAX: https://genfinity.io/2026/09/14/hashpack-tokenized-stocks-hedera-sodax-robinhood/
+- Robinhood Chain mainnet: https://www.theblock.co/post/406918/ · https://blog.uniswap.org/robinhood-chain-is-live
+- Ondo on Robinhood Chain (Uniswap pools): https://cryptobriefing.com/ondo-brings-15-tokenized-stocks-to-robinhood-chain-with-uniswap-liquidity-pools/
+- xStocks on Mantle / volumes: https://www.fow.com/insights/bybit-mantle-partner-to-boost-onchain-liquidity-of-tokenised-assets · https://solanacompass.com/news/solana-tokenized-stock-dex-volume-hits-58b-in-q2-as-xstocks-commands-58-of-defi-deposits
 - Circle CCTP supported chains: https://developers.circle.com/cctp/concepts/supported-chains-and-domains
