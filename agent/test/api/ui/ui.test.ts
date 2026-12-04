@@ -97,7 +97,7 @@ describe('/v1/ui', () => {
 
   describe('GET /activity', () => {
     it('no HCS_TOPIC_ID → empty list', async () => {
-      const res = await app().request('/activity');
+      const res = await app({ env: () => ({ HEDERA_NETWORK: 'testnet' }) }).request('/activity');
       expect(await res.json()).toEqual({
         network: 'testnet',
         topicId: null,
