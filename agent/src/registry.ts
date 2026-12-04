@@ -3,41 +3,55 @@
 //   src/reference/<name>/index.ts  exports `reference: ReferenceSource`
 //   src/api/<name>/index.ts        exports `route: ApiRoute`
 // Adding a plugin = adding a folder. Folders whose index has no such export (stubs) are skipped.
+// Default roots come from registry.generated.ts (static imports, written by
+// scripts/gen-registry.ts) so bundled deploys (Vercel) work; an explicit root is scanned at runtime.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import type { Venue } from '@phlux/config';
 import type { ApiRoute, ReferenceSource } from './types.local';
 import { logger } from './logger';
+import * as generated from './registry.generated';
 
-const SRC = fileURLToPath(new URL('.', import.meta.url));
+type PluginModules = Record<string, Record<string, unknown>>;
 
-/** Import `<root>/<dir>/index.{ts,js}` for each subfolder and collect the named export. */
+/** Collect the named export from each plugin module; stubs without it are skipped. */
+export function collect<T>(
+  mods: PluginModules,
+  exportName: string,
+  isValid: (x: unknown) => x is T,
+  where = 'generated registry',
+): T[] {
+  const found: T[] = [];
+  for (const name of Object.keys(mods).sort()) {
+    const value = mods[name]?.[exportName];
+    if (value === undefined) {
+      logger.debug({ plugin: name, where }, `no \`${exportName}\` export; skipped`);
+    } else if (isValid(value)) {
+      found.push(value);
+    } else {
+      throw new Error(`${where}/${name}: \`${exportName}\` export has the wrong shape`);
+    }
+  }
+  return found;
+}
+
+/** Runtime scan: import `<root>/<dir>/index.{ts,js}` for each subfolder (tests, local tools). */
 export async function discover<T>(
   root: string,
   exportName: string,
   isValid: (x: unknown) => x is T,
 ): Promise<T[]> {
   if (!existsSync(root)) return [];
-  const found: T[] = [];
+  const mods: PluginModules = {};
   const dirs = readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
-    .map((d) => d.name)
-    .sort();
+    .map((d) => d.name);
   for (const name of dirs) {
     const index = ['index.ts', 'index.js'].map((f) => join(root, name, f)).find(existsSync);
-    if (!index) continue;
-    const mod = (await import(pathToFileURL(index).href)) as Record<string, unknown>;
-    const value = mod[exportName];
-    if (value === undefined) {
-      logger.debug({ plugin: name, root }, `no \`${exportName}\` export; skipped`);
-    } else if (isValid(value)) {
-      found.push(value);
-    } else {
-      throw new Error(`${index}: \`${exportName}\` export has the wrong shape`);
-    }
+    if (index) mods[name] = (await import(pathToFileURL(index).href)) as Record<string, unknown>;
   }
-  return found;
+  return collect(mods, exportName, isValid, root);
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
@@ -57,7 +71,16 @@ export const isReferenceSource = (x: unknown): x is ReferenceSource =>
 export const isApiRoute = (x: unknown): x is ApiRoute =>
   isObj(x) && typeof x.basePath === 'string' && isObj(x.app) && typeof x.app.fetch === 'function';
 
-export const loadVenues = (root = join(SRC, 'venues')) => discover(root, 'venue', isVenue);
-export const loadReferenceSources = (root = join(SRC, 'reference')) =>
-  discover(root, 'reference', isReferenceSource);
-export const loadApiRoutes = (root = join(SRC, 'api')) => discover(root, 'route', isApiRoute);
+/** Explicit root => runtime scan; otherwise the build-time registry. */
+const load = <T>(
+  root: string | undefined,
+  mods: PluginModules,
+  exportName: string,
+  isValid: (x: unknown) => x is T,
+): Promise<T[]> =>
+  root ? discover(root, exportName, isValid) : Promise.resolve(collect(mods, exportName, isValid));
+
+export const loadVenues = (root?: string) => load(root, generated.venues, 'venue', isVenue);
+export const loadReferenceSources = (root?: string) =>
+  load(root, generated.reference, 'reference', isReferenceSource);
+export const loadApiRoutes = (root?: string) => load(root, generated.api, 'route', isApiRoute);
