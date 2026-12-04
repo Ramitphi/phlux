@@ -47,20 +47,23 @@ On Base, "Google" is Coinbase's `GOOGLc`; on Ethereum/BNB it's Ondo's `GOOGLon`;
 | **BNB Chain** | Ondo (`…on`) | Uniswap Trading API | LI.FI (no CCTP for BNB USDC) | Same token as Ethereum, cheap gas |
 | **Base** | Coinbase (`…c`) | Uniswap Trading API; Aerodrome adapter if Uniswap depth is poor | CCTP | Chainlink equity feeds = reference price |
 | **Robinhood Chain** | Ondo (bridged) + Robinhood stock tokens | Uniswap (v4 StablePair pools) | ⚠️ verify | Cross-issuer swaps on a single chain |
+| **Hedera** | SODAX-issued Hedera tokens backed 1:1 by Robinhood stock tokens (47 stocks) | **SODAX** intent swap (`@sodax/sdk` / `api.sodax.com/v1/swaps`), paid in Hedera USDC/HBAR | HashPort / ⚠️ verify | Solver prices off Robinhood's quote API. Held in the agent's Hedera account (not a vault contract), so custody is weaker; documented. ⚠️ verify GOOGL in `/tokens`, test swap, token association |
+
+**Uniswap remains the execution layer for 4 of 5 venues.** SODAX adds Hedera as the 5th, and the agent compares all five per order.
 
 Build order: Ethereum + BNB first (same token, simplest), then Base, then Robinhood Chain. A chain that fails its Day-1 check is dropped, not hacked around.
 
-### Hedera: the agent's home (control plane)
-Research result (2026-12-04): **Hedera has no AMM liquidity for tokenized stocks the agent can trade.**
+### Hedera: the agent's home (control plane) + SODAX venue
+Research result (2026-12-04): **Hedera has no AMM pool liquidity for tokenized stocks**, but **SODAX** offers intent-based purchases (see the trading-venue table above).
 - **Swarm** (AAPL, TSLA, MSTR…): a *redemption pool* that sells to USDC instantly, with liquidity from traditional markets. Buying goes through Swarm issuance; contract-triggered buy/sell was "being built" as of 2025 and is unconfirmed.
-- **HashPack × SODAX** (AAPL, NVDA, TSLA, SPY; live ~Oct 2026): pay with Hedera USDC/HBAR, and SODAX routes **intent-based, cross-chain** to Robinhood stock liquidity elsewhere ("without LP reliance"). There's an SDK (docs.sodax.com), but the token format and destination are unclear.
+- **HashPack × SODAX** (live ~Oct 2026): the original Robinhood stock tokens are held by a SODAX contract on Robinhood Chain; on a swap, SODAX **issues a matching token on Hedera** (1:1), paid in Hedera USDC/HBAR, with no Hedera LP needed. The solver prices off Robinhood's quote API (47 stocks). Programmatic access via `@sodax/sdk` (Hedera listed as a supported chain) or the HTTP Swaps API. Since Nov 19, the SODAX Money Market accepts 11 of these stocks.
 
 So Hedera is the **agent's home**:
 - agent account (identity, fee payer) and optional ERC-8004 / HCS-14 registration;
 - **HCS topic per agent** = the immutable decision log;
 - **Schedule Service** for recurring rebalance/relocation checks;
-- **≥1 real DeFi action on Hedera** (Smartest DeFi bounty requirement): the agent manages its own operating treasury there, e.g. swapping HBAR ↔ USDC on SaucerSwap to keep its HCS fee balance topped up within limits.
-- *Stretch:* use the SODAX SDK as a fifth "venue" (buy a stock from Hedera USDC via an intent) if the SDK proves workable.
+- **Stock purchases via SODAX** = the primary DeFi action on Hedera (Smartest DeFi bounty), if the WP-05 spike passes;
+- **fallback DeFi action:** the agent manages its own operating treasury, swapping HBAR ↔ USDC on SaucerSwap to keep its HCS fee balance topped up within limits.
 
 ### Read-only price reference
 | Chain | Why |
@@ -77,7 +80,8 @@ Mantle, Arbitrum, Optimism, Ink (thin or unproven liquidity), Dinari (permission
 - [ ] Send a tiny amount of GOOGLon to a freshly deployed contract on BNB. Does it arrive (allowlist check)?
 - [ ] Reference price source: confirm a live equity feed (Pyth or Chainlink) for GOOGL/AAPL, and its off-hours behaviour.
 - [x] Hedera stock liquidity: none tradable via AMM (see §4). Hedera = agent home.
-- [ ] Hedera: SaucerSwap HBAR↔USDC route for the agent's treasury action; (stretch) SODAX SDK feasibility.
+- [ ] Hedera/SODAX: is GOOGL in `GET /tokens` for Hedera? A $5–10 test swap (fill time, fee, token association, where the solver sources liquidity).
+- [ ] Hedera fallback: SaucerSwap HBAR↔USDC route for the agent's treasury action.
 - [ ] Base: GOOGLc address; can a fresh contract receive it (B20 rules)? Uniswap Trading API quote vs. Aerodrome for $10/$100; Chainlink feed address for GOOGL.
 - [ ] Robinhood Chain: does the Uniswap Trading API quote there? Which Ondo tickers are bridged, and how deep are the pools?
 - [ ] Bridge: a LI.FI quote for USDC Ethereum ↔ BNB at $50 (fee and time).
@@ -92,6 +96,8 @@ Mantle, Arbitrum, Optimism, Ink (thin or unproven liquidity), Dinari (permission
 - Swarm on Hedera: https://thedefiant.io/news/defi/swarm-launches-defi-compatible-tokenized-stocks-on-hedera · https://hedera.com/case-study/swarm/
 - Swarm mechanics: https://hedera.foundation/blog/swarm-enables-compliant-stocks-on-hedera
 - HashPack × SODAX live: https://genfinity.io/2026/10/08/hashpack-stock-trading-live-sodax/ · https://dailycoin.com/hashpack-adds-hbar-tokenized-stock-without-lp-reliance/ · https://docs.sodax.com/developers/packages/sdk
+- SODAX mechanics on Hedera: https://genfinity.io/2026/11/05/tokenized-stocks-hedera-hashpack-sodax-interview/ · https://github.com/gosodax/sodax-sdks/pull/571
+- SODAX developer docs: https://docs.sodax.com/developers/sdks/sodax-sdk/swaps-solver · https://docs.sodax.com/developers/http-api/swaps
 - HashPack × SODAX: https://genfinity.io/2026/09/14/hashpack-tokenized-stocks-hedera-sodax-robinhood/
 - Robinhood Chain mainnet: https://www.theblock.co/post/406918/ · https://blog.uniswap.org/robinhood-chain-is-live
 - Ondo on Robinhood Chain (Uniswap pools): https://cryptobriefing.com/ondo-brings-15-tokenized-stocks-to-robinhood-chain-with-uniswap-liquidity-pools/

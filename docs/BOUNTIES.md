@@ -22,8 +22,8 @@
 | **Agent account** | Each Phlux agent has its own Hedera account (identity + fee payer) | `agent/hedera/account.ts` |
 | **HCS (Consensus Service)** | One topic per agent. Every decision is posted as JSON: intent, reference price, all quotes, chosen chain, LLM reasoning, tx hashes. The UI's activity timeline reads from it via the Mirror Node. | `agent/hedera/hcs.ts`, `web/app/activity` |
 | **Schedule Service / scheduler** | Recurring cash-rebalance and relocation checks | `agent/scheduler.ts` |
-| **DeFi action on Hedera** (required) | The agent manages its own **operating treasury** on Hedera: it decides when to swap HBAR ↔ USDC on **SaucerSwap** to keep its fee runway within limits | `agent/hedera/treasury.ts` |
-| *Upgrade:* **SODAX intent SDK** | Buy a stock from Hedera USDC via an intent. This would make Hedera a real trading venue | stretch |
+| **DeFi action on Hedera** (required) | **Buying stocks on Hedera via SODAX** (Hedera USDC → SODAX-issued stock token): Hedera is the 5th venue the agent ranks against Uniswap on 4 chains | `agent/venues/sodax.ts` |
+| Fallback DeFi action | The agent manages its own **operating treasury**: it swaps HBAR ↔ USDC on **SaucerSwap** to keep its fee runway within limits | `agent/hedera/treasury.ts` |
 | *Extra:* **ERC-8004 / HCS-14 identity** | Register the agent and link it from its ENS name | stretch |
 
 **Requirements checklist**
@@ -33,7 +33,7 @@
 
 **Extra points we hit:** live data (Chainlink equity prices + live quotes) ✅ · guardrails (vault caps, owner approval above limit) ✅ · decision audit trail on HCS ✅ · multiple agents (one agent per user) ✅ · onchain identity (stretch) · pays for data via x402 (not planned).
 
-⚠️ **Weak spot:** the smart decisions happen across Ethereum, BNB, Base and Robinhood Chain. On Hedera itself the DeFi action is a treasury swap. We address this by making Hedera clearly the agent's brain and memory (account, HCS log, scheduler), by making the treasury swap a genuine agent decision, and, if time allows, by adding SODAX so Hedera also trades stocks.
+✅ **Weak spot addressed (pending WP-05):** with SODAX, the agent's core action (buying a stock) can happen on Hedera itself, ranked against the Uniswap venues. If the SODAX spike fails, we fall back to the SaucerSwap treasury action.
 
 ---
 
@@ -115,5 +115,5 @@ Do this only if the core demo is done by Sunday morning.
 | Gemini explains the choice → executes on the cheapest chain → explorer link | Uniswap, Hedera Smartest DeFi |
 | Decision appears in the HCS log (HashScan link) | Hedera |
 | "Buy $5,000" → rejected over the cap → owner approves | Hedera guardrails, Bloxchain* |
-| Agent tops up its Hedera fee balance via SaucerSwap | Hedera (DeFi action on Hedera) |
+| Hedera via SODAX wins the comparison for one order → stock lands in the agent's Hedera account (HashScan) | Hedera (DeFi action on Hedera) |
 | Background relocation: Ondo GOOGL rich vs Robinhood GOOGL → swaps | Uniswap v4, Hedera smartness |
