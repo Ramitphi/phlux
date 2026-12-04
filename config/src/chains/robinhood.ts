@@ -9,7 +9,15 @@ export const robinhood: ChainConfig = {
   rpcUrls: ['https://rpc.mainnet.chain.robinhood.com'],
   explorerUrl: 'https://robinhoodchain.blockscout.com',
   nativeSymbol: 'ETH',
-  usdc: undefined, // TODO(WP-03): verified address
-  cashRail: 'none', // TODO(WP-06): verify cash rail (docs/CHAINS.md §4 marks it ⚠️)
+  // USDG (Paxos Global Dollar): the cash leg the Uniswap Trading API routes through on 4663 and
+  // LI.FI's stablecoin there; no Circle USDC exists on Robinhood Chain (spikes/wp-03-quotes, wp-06-data).
+  // https://robinhoodchain.blockscout.com/token/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
+  cash: {
+    chain: 'robinhood',
+    address: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168',
+    decimals: 6,
+    symbol: 'USDG',
+  },
+  cashRail: 'lifi', // LI.FI intents Base USDC -> Robinhood USDG, ~0.25% (spikes/wp-06-data §3)
   tradeable: true,
 };
