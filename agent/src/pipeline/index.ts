@@ -1,0 +1,341 @@
+// Live quote pipeline (WP-29): venues → reference → ranking → policy → HCS log. See README.md.
+import {
+  ASSETS,
+  CHAIN_KEYS,
+  getChain,
+  tokensFor,
+  type ChainKey,
+  type DecisionRecord,
+  type Decision,
+  type Issuer,
+  type Quote,
+  type QuoteRequest,
+  type RankedVenue,
+  type ReferencePrice,
+  type Side,
+  type Venue,
+} from '@phlux/config';
+import { referencePrice, type CheckedReference } from '../reference/crosscheck';
+import { rankQuotes, type CashByChain } from '../ranking';
+import { evaluate, type PolicyLimits } from '../policy';
+import type { ReferenceSource } from '../types.local';
+import { logger } from '../logger';
+
+export interface PipelineRequest {
+  asset: string;
+  side: Side;
+  notionalUsd: number;
+  /** Vault address; its cash per chain feeds the rebalance cost. */
+  vault?: `0x${string}`;
+}
+
+export interface PipelineDeps {
+  venues: () => Promise<Venue[]>;
+  references: () => Promise<ReferenceSource[]>;
+  /** Omit to skip HCS logging. */
+  hcs?: { dryRun: boolean; publish(topicId: string, rec: DecisionRecord): Promise<unknown> };
+  topicId?: string;
+  cash?: (vault: `0x${string}`) => Promise<CashByChain>;
+  policy?: PolicyLimits;
+  agentName?: string;
+  now?: () => Date;
+  venueTimeoutMs?: number;
+  hcsTimeoutMs?: number;
+}
+
+export interface RankedRow {
+  rank: number;
+  venue: string;
+  chain: ChainKey;
+  issuer: Issuer;
+  token: string;
+  avgPrice: number;
+  gasUsd: number;
+  rebalanceCostUsd: number | null;
+  effectivePrice: number | null;
+  premiumBps?: number;
+  reasons: string[];
+}
+
+export interface PipelineResponse {
+  source: 'live' | 'mock';
+  asset: string;
+  side: Side;
+  notionalUsd: number;
+  reference: {
+    price: number;
+    source: string;
+    marketOpen: boolean | null;
+    divergenceBps?: number;
+  } | null;
+  ranked: RankedRow[];
+  decision: Decision;
+  reasons: string[];
+  errors: { venue: string; chain: ChainKey; token?: string; error: string }[];
+  hcs: { topicId?: string; status: 'logged' | 'dry-run' | 'skipped' };
+  quotedAt: string;
+}
+
+export const DEFAULT_POLICY: PolicyLimits = {
+  maxTradeUsdc: 100,
+  dailyCapUsdc: 500,
+  allowedAssets: ASSETS.map((a) => a.symbol),
+  allowedIssuers: ['ondo', 'coinbase', 'robinhood', 'sodax', 'xstocks'],
+  maxSlippageBps: 100,
+  quoteMaxAgeSec: 30,
+  // Chainlink equity feeds push on 0.5% deviation or a 24 h heartbeat (config/src/feeds.ts), so an
+  // hour-old round is normal; the policy module's 120 s default would always answer `wait`.
+  refMaxAgeSec: 86_400,
+};
+
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+const units = (x: number, decimals: number) => BigInt(Math.floor(x * 10 ** decimals)).toString();
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** One venue × chain × issuer-token request per tradeable chain the venue supports. */
+function venueJobs(
+  req: PipelineRequest,
+  venues: Venue[],
+  ref: CheckedReference | null,
+  slippageBps: number,
+) {
+  return CHAIN_KEYS.filter((c) => getChain(c).tradeable).flatMap((chain) =>
+    venues
+      .filter((v) => v.supports(chain))
+      .flatMap((venue) =>
+        tokensFor(req.asset, chain).map((token) => {
+          const build = (): QuoteRequest => {
+            if (req.side === 'sell' && !ref)
+              throw new Error('sell needs a reference price to size the order');
+            const amountIn =
+              req.side === 'buy'
+                ? units(req.notionalUsd, getChain(chain).cash?.decimals ?? 6)
+                : units(req.notionalUsd / ref!.price, token.decimals);
+            return {
+              asset: req.asset,
+              token,
+              side: req.side,
+              notionalUsd: req.notionalUsd,
+              amountIn,
+              slippageBps,
+            };
+          };
+          return { venue, chain, token, build };
+        }),
+      ),
+  );
+}
+
+const toRow = (r: RankedVenue): RankedRow => ({
+  rank: r.rank,
+  venue: r.quote.venue,
+  chain: r.quote.chain,
+  issuer: r.quote.token.issuer,
+  token: r.quote.token.symbol,
+  avgPrice: r.quote.avgPrice,
+  gasUsd: r.quote.gasUsd,
+  rebalanceCostUsd: Number.isFinite(r.rebalanceCostUsd) ? r.rebalanceCostUsd : null,
+  effectivePrice: Number.isFinite(r.effectivePrice) ? r.effectivePrice : null,
+  ...(r.premiumBps !== undefined ? { premiumBps: r.premiumBps } : {}),
+  reasons: r.reasons,
+});
+
+/** Deterministic human-readable reasoning from ranking + policy reasons (no LLM). */
+export function explain(
+  ranked: RankedVenue[],
+  policyReasons: string[],
+  decision: Decision,
+  notes: string[],
+): string[] {
+  const [best] = ranked;
+  const out: string[] = [];
+  if (best) {
+    const head = best.reasons[0]?.replace(/^([^:]+): /, '$1 wins: ') ?? '';
+    out.push(`${head} (all-in, after fees)`);
+    out.push(...ranked.flatMap((r) => r.reasons.filter((s) => / dominates at /.test(s))));
+  }
+  out.push(...notes, `decision: ${decision}`, ...policyReasons);
+  return out;
+}
+
+/** Illustrative rows used only when no live venue answered. Not market data. */
+function mockRows(asset: string): RankedRow[] {
+  const row = (rank: number, venue: string, chain: ChainKey, px: number): RankedRow => ({
+    rank,
+    venue,
+    chain,
+    issuer: 'ondo',
+    token: asset,
+    avgPrice: px,
+    gasUsd: 0,
+    rebalanceCostUsd: 0,
+    effectivePrice: px,
+    reasons: ['mock: no live venue quote available'],
+  });
+  return [row(1, 'uniswap', 'base', 100), row(2, 'sodax', 'hedera', 100.25)];
+}
+
+export async function quotePipeline(
+  req: PipelineRequest,
+  deps: PipelineDeps,
+): Promise<PipelineResponse> {
+  const now = deps.now ?? (() => new Date());
+  const policy = deps.policy ?? DEFAULT_POLICY;
+  const venueMs = deps.venueTimeoutMs ?? 8_000;
+  const asset = req.asset.toUpperCase();
+  const r = { ...req, asset };
+
+  const [venues, sources] = await Promise.all([deps.venues(), deps.references()]);
+  const refP = withTimeout(referencePrice(asset, sources), venueMs, 'reference').catch(() => null);
+  const cashP =
+    r.vault && deps.cash
+      ? withTimeout(deps.cash(r.vault), venueMs, 'vault cash').catch(() => null)
+      : null;
+  // Buys quote in parallel with the reference; sells need it first to size the order.
+  const ref0 = r.side === 'sell' ? await refP : null;
+  const jobs = venueJobs(r, venues, ref0, policy.maxSlippageBps);
+  const settled = await Promise.allSettled(
+    jobs.map((j) =>
+      withTimeout(
+        Promise.resolve().then(() => j.venue.quote(j.build())),
+        venueMs,
+        `${j.venue.kind} ${j.chain}`,
+      ),
+    ),
+  );
+  const [ref, cash] = await Promise.all([refP, cashP]);
+
+  const quotes: Quote[] = [];
+  const errors: PipelineResponse['errors'] = [];
+  settled.forEach((s, i) => {
+    const j = jobs[i]!;
+    if (s.status === 'fulfilled') quotes.push(s.value);
+    else
+      errors.push({
+        venue: j.venue.kind,
+        chain: j.chain,
+        token: j.token.symbol,
+        error: errMsg(s.reason),
+      });
+  });
+
+  const reference = ref
+    ? {
+        price: ref.price,
+        source: ref.source,
+        marketOpen: ref.marketOpen,
+        ...(ref.divergenceBps !== null ? { divergenceBps: ref.divergenceBps } : {}),
+      }
+    : null;
+  const base = {
+    asset,
+    side: r.side,
+    notionalUsd: r.notionalUsd,
+    reference,
+    errors,
+    quotedAt: now().toISOString(),
+  };
+
+  if (quotes.length === 0) {
+    return {
+      ...base,
+      source: 'mock',
+      ranked: mockRows(asset),
+      decision: 'wait',
+      hcs: { status: 'skipped' },
+      reasons: ['mock: no live venue quote available; rows are illustrative, not market data'],
+    };
+  }
+
+  // No vault => every chain counts as funded, so rebalance cost is left out (said in reasons).
+  const notes: string[] = [];
+  let cashByChain: CashByChain;
+  if (cash) cashByChain = cash;
+  else {
+    cashByChain = Object.fromEntries(CHAIN_KEYS.map((c) => [c, r.notionalUsd]));
+    notes.push(
+      r.vault
+        ? 'vault cash read failed: rebalance cost not included'
+        : 'no vault given: rebalance cost not included (cash assumed on every chain)',
+    );
+  }
+  const ranked = rankQuotes({ quotes, reference: ref, cashByChain, sizeUsd: r.notionalUsd });
+  const refs: ReferencePrice[] = ref
+    ? [
+        ref,
+        ...(ref.secondary
+          ? [
+              {
+                asset,
+                price: ref.secondary.price,
+                source: ref.secondary.source,
+                updatedAt: ref.updatedAt,
+                marketOpen: null,
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const ev = evaluate({
+    policy,
+    intent: { asset, side: r.side, notionalUsd: r.notionalUsd },
+    ranked,
+    reference: refs,
+    spentTodayUsd: 0,
+    now: now(),
+    paused: false,
+  });
+  const reasons = explain(ranked, ev.reasons, ev.decision, notes);
+
+  const record: DecisionRecord = {
+    v: 1,
+    agent: deps.agentName ?? 'phlux.eth',
+    ts: base.quotedAt,
+    intent: `${r.side} $${r.notionalUsd} ${asset}`,
+    reference: {
+      src: ref?.source ?? 'none',
+      px: ref?.price ?? 0,
+      marketOpen: ref?.marketOpen ?? null,
+    },
+    quotes: ranked.map((v) => ({
+      chain: v.quote.chain,
+      venue: v.quote.venue,
+      px: v.quote.avgPrice,
+      gasUsd: v.quote.gasUsd,
+      effective: Number.isFinite(v.effectivePrice) ? v.effectivePrice : -1,
+    })),
+    decision: ev.decision,
+    ...(ev.venue ? { chain: ev.venue.quote.chain } : {}),
+    reasoning: reasons.join('; '),
+    txHashes: [],
+  };
+  return {
+    ...base,
+    source: 'live',
+    ranked: ranked.map(toRow),
+    decision: ev.decision,
+    reasons,
+    hcs: logDecision(deps, record),
+  };
+}
+
+/** Fire-and-forget: never awaited, never throws, bounded by a timeout. */
+function logDecision(deps: PipelineDeps, record: DecisionRecord): PipelineResponse['hcs'] {
+  const { hcs } = deps;
+  if (!hcs) return { status: 'skipped' };
+  const topicId = deps.topicId ?? (hcs.dryRun ? '0.0.0' : undefined);
+  if (!topicId) return { status: 'skipped' };
+  void withTimeout(
+    Promise.resolve().then(() => hcs.publish(topicId, record)),
+    deps.hcsTimeoutMs ?? 10_000,
+    'hcs publish',
+  ).catch((err) => logger.warn({ err: errMsg(err), topicId }, 'hcs decision log failed'));
+  return { topicId, status: hcs.dryRun ? 'dry-run' : 'logged' };
+}
