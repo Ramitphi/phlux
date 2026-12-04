@@ -1,45 +1,44 @@
 # Bounty Map: how each sponsor's tech is used in Phlux
 
-> v0.1 · 2026-12-04 · requirements from [context/prizes-and-requirements.md](./context/prizes-and-requirements.md)
+> v0.2 · 2026-12-04 · **Submitting to 3 prizes (ETHGlobal max): Hedera Smartest DeFi Agent, ENS AI Agents with ENSv2, Build with Uniswap.** Requirements from [context/prizes-and-requirements.md](./context/prizes-and-requirements.md)
 
 ```
- User intent ──▶ Gemini agent ──▶ quotes on 4 chains ──▶ pick best ──▶ trade from user's vault ──▶ log + identity
-                  │                    │                                │                         │
-                  │              [UNISWAP] Trading API           [UNISWAP] swap calldata     [HEDERA] HCS decision log
-                  │              ETH · BNB · Base · Robinhood     (Bloxchain guardrails*)     [ENS] alice.phlux.eth
-                  └── [HEDERA] agent account, scheduler, treasury swap on SaucerSwap
+ User / any agent (x402) ──▶ OpenAI agent ──▶ quotes on 4 venues ──▶ pick best ──▶ trade ──▶ log + identity
+        │                         │                 │                                │            │
+  [HEDERA] x402 payment    [UNISWAP] Trading API  [HEDERA] SODAX              [UNISWAP] swap   [HEDERA] HCS log
+  (USDC/HBAR, Blocky402)   ETH · Base · Robinhood  stock buy on Hedera         calldata         [ENS] alice.phluxtrade.eth
 ```
-`*` = stretch
 
 ---
 
-## 1. Hedera: Smartest DeFi Agent ($7,000) · PRIMARY
+## 1. Hedera: Smartest DeFi Agent ($7,000) · ✅ SUBMITTING
 
 **Why it fits:** Phlux's core is an agent that *decides*: which chain, which issuer, buy now or wait, relocate or not. It doesn't just follow a fixed rule.
 
 | Hedera piece | How Phlux uses it | Where |
 |---|---|---|
-| **Agent account** | Each Phlux agent has its own Hedera account (identity + fee payer) | `agent/hedera/account.ts` |
-| **HCS (Consensus Service)** | One topic per agent. Every decision is posted as JSON: intent, reference price, all quotes, chosen chain, LLM reasoning, tx hashes. The UI's activity timeline reads from it via the Mirror Node. | `agent/hedera/hcs.ts`, `web/app/activity` |
+| **Agent account** | Hedera mainnet account `0.0.10977024` (ECDSA): identity + fee payer | `agent/src/hedera/` |
+| **HCS (Consensus Service)** | One topic per agent. Every decision is posted as JSON: intent, reference price, all quotes, chosen chain, LLM reasoning, tx hashes. The UI's activity timeline reads from it via the Mirror Node. | `agent/src/hedera/hcs/`, `web/app/activity` |
 | **Schedule Service / scheduler** | Recurring cash-rebalance and relocation checks | `agent/scheduler.ts` |
-| **DeFi action on Hedera** (required) | **Buying stocks on Hedera via SODAX** (Hedera USDC → SODAX-issued stock token): Hedera is the 5th venue the agent ranks against Uniswap on 4 chains | `agent/venues/sodax.ts` |
+| **DeFi action on Hedera** (required) | **Buying stocks on Hedera via SODAX** (Hedera USDC → SODAX-issued stock token): Hedera is the 5th venue the agent ranks against Uniswap on 3 chains | `agent/src/venues/sodax/` |
 | Fallback DeFi action | The agent manages its own **operating treasury**: it swaps HBAR ↔ USDC on **SaucerSwap** to keep its fee runway within limits | `agent/hedera/treasury.ts` |
+| **x402 payments** | Agents pay for `/v1/quote`, `/v1/ask`, `/v1/orders` in Hedera USDC/HBAR via the Blocky402 facilitator | `agent/src/payments/` |
 | *Extra:* **ERC-8004 / HCS-14 identity** | Register the agent and link it from its ENS name | stretch |
 
 **Requirements checklist**
-- [ ] AI agent decides on and executes ≥1 DeFi action on Hedera mainnet (SaucerSwap treasury swap)
+- [ ] AI agent decides on and executes ≥1 DeFi action on Hedera mainnet (SODAX stock buy; SaucerSwap treasury swap as fallback)
 - [ ] README: setup, architecture, **how the agent decides** (decision model from ARCHITECTURE.md §3)
-- [ ] Video ≤ 5 min showing a decision and the action
+- [ ] Video (2–4 min, see §6) showing a decision and the action
 
-**Extra points we hit:** live data (Chainlink equity prices + live quotes) ✅ · guardrails (vault caps, owner approval above limit) ✅ · decision audit trail on HCS ✅ · multiple agents (one agent per user) ✅ · onchain identity (stretch) · pays for data via x402 (not planned).
+**Extra points we hit:** live data (Chainlink equity prices + live quotes) ✅ · guardrails (vault caps, owner approval above limit) ✅ · decision audit trail on HCS ✅ · multiple agents (one agent per user) ✅ · onchain identity (stretch) · x402 payments on Hedera ✅.
 
-✅ **Weak spot addressed (pending WP-05):** with SODAX, the agent's core action (buying a stock) can happen on Hedera itself, ranked against the Uniswap venues. If the SODAX spike fails, we fall back to the SaucerSwap treasury action.
+✅ **Weak spot addressed (WP-05 passed, WP-12 merged):** with SODAX, the agent's core action (buying a stock) can happen on Hedera itself, ranked against the Uniswap venues. If the SODAX spike fails, we fall back to the SaucerSwap treasury action.
 
 ---
 
-## 2. Uniswap Foundation: Build with Uniswap ($3,000) · PRIMARY
+## 2. Uniswap Foundation: Build with Uniswap ($3,000) · ✅ SUBMITTING
 
-**Why it fits:** Uniswap is the main execution layer for tokenized stocks: Ondo on Ethereum and BNB, and both Ondo and Robinhood tokens on Robinhood Chain (~99% of DEX liquidity there).
+**Why it fits:** Uniswap is the main execution layer for tokenized stocks: Ondo on Ethereum, Coinbase tokens on Base, and both Ondo and Robinhood tokens on Robinhood Chain (~99% of DEX liquidity there).
 
 | Uniswap piece | How Phlux uses it | Where |
 |---|---|---|
@@ -56,15 +55,15 @@
 
 ---
 
-## 3. ENS: Best Integration of AI Agents with ENSv2 ($5,000) · PRIMARY
+## 3. ENS: Best Integration of AI Agents with ENSv2 ($5,000) · ✅ SUBMITTING
 
-**Why it fits:** Each user's agent manages vaults on 4 chains plus a Hedera account and an HCS log. ENS gives it **one name that ties all of these together**, and the app uses that name to find them.
+**Why it fits:** Each user's agent manages vaults on 3 EVM chains plus a Hedera account and an HCS log. ENS gives it **one name that ties all of these together**, and the app uses that name to find them.
 
 | ENS piece | How Phlux uses it |
 |---|---|
-| **Parent name** `phlux.eth` | Owned by the project; each agent is a **subname** `<user>.phlux.eth`, created at onboarding |
+| **Parent name** `phluxtrade.eth` | Registered via ENSv2 (`phlux.eth` was taken); each agent is a **subname** `<handle>.phluxtrade.eth`, created at onboarding via Durin (L2 registry on Base) |
 | **Agent text records** (ENSIP-26) | Capabilities, supported assets, agent card / endpoint, HCS topic ID |
-| **Name-owned accounts** (ENSIP-28) | The vault address on each chain (Ethereum, BNB, Base, Robinhood) + Hedera account, with the owner's signed consent |
+| **Name-owned accounts** (ENSIP-28) | The vault address on each chain (Ethereum, Base, Robinhood) + Hedera account, with the owner's signed consent |
 | **Payment preferences** (ENSIP-31) | "Pay me in USDC on these chains" (used for deposits) |
 | **Agent registry verification** (ENSIP-25) | Links the name to its ERC-8004 / HCS-14 entry (stretch) |
 | **Resolution in the app** | Portfolio, deposit and activity pages **look up vaults and the HCS topic through ENS** (nothing hard-coded), which makes ENS functional rather than cosmetic |
@@ -74,46 +73,36 @@
 - [ ] No hard-coded values: everything the UI shows about an agent comes from ENS
 - [ ] Working **live demo** (a video alone doesn't qualify)
 
-⚠️ Check: `phlux.eth` availability and cost; mainnet subname gas per user (an offchain/L2 resolver is a fallback).
+✅ `phluxtrade.eth` registered. Subnames go through Durin on Base to keep per-user gas low.
 
 ---
 
-## 4. ParticleCS / Bloxchain: Best Governed Agentic App ($1,750) · STRETCH
-
-| Bloxchain piece | How Phlux would use it |
-|---|---|
-| **Governed Account** (`@bloxchain/contracts` + `@bloxchain/sdk`) | Replaces our custom vault on one supported chain (ideally Base): agent = actor with limits, user = approver |
-| **Review-before-settle** | Trades above the cap are held until the owner approves |
-
-**Requirements:** a governed account on a supported network; a 2–4 min video showing **one allowed and one rejected** action onchain; root `FEEDBACK.md` section + the Bloxchain form.
-Do this only if the core demo is done by Sunday morning.
-
----
-
-## 5. Not targeted
+## 4. Not submitting
 
 | Bounty | Why not |
 |---|---|
-| Hedera: Most Profitable Agent | Needs real revenue from non-builder counterparties. Possible later: sell best-execution quotes to other agents via x402. |
+| Hedera: Most Profitable Agent | Dropped by the builder (max 3 prizes). The x402 API earns per request, but real third-party revenue is not proven yet. |
+| ParticleCS / Bloxchain: Best Governed Agentic App | Dropped by the builder (max 3 prizes). Vault caps + `ownerExecute` escalation cover the guardrail story. |
 | Tachi (Bitcoin Signet) | Unrelated chain |
 | Continuity-track prizes | We're on From Scratch |
 
 ---
 
-## 6. ETHGlobal finalist requirements (apply to all)
+## 5. ETHGlobal finalist requirements (apply to all)
 - [ ] Public repo with small, frequent commits ✅ in progress
 - [ ] AI provenance log ✅ `docs/AI_PROVENANCE.md`
 - [ ] Live URL judges can use without setup
-- [ ] Video ≤ 4 min (covers Hedera ≤5 and Bloxchain 2–4)
+- [ ] Demo video **2–4 min**
+- [ ] Submit by **Sun Dec 6, 17:00 UTC** (12:00 PM EST · 22:30 IST)
 
-## 7. One demo, every bounty
+## 6. One demo, every bounty
 
-| Demo moment (≈3.5 min video) | Bounty shown |
+| Demo moment (≤ 4 min video) | Prize shown |
 |---|---|
-| Create agent → `alice.phlux.eth` appears, resolving to 4 vaults + HCS topic | ENS |
-| "Buy $50 of Google" → live quotes table across ETH/BNB/Base/Robinhood with gas and premium | Uniswap, Hedera (live data) |
-| Gemini explains the choice → executes on the cheapest chain → explorer link | Uniswap, Hedera Smartest DeFi |
-| Decision appears in the HCS log (HashScan link) | Hedera |
-| "Buy $5,000" → rejected over the cap → owner approves | Hedera guardrails, Bloxchain* |
-| Hedera via SODAX wins the comparison for one order → stock lands in the agent's Hedera account (HashScan) | Hedera (DeFi action on Hedera) |
-| Background relocation: Ondo GOOGL rich vs Robinhood GOOGL → swaps | Uniswap v4, Hedera smartness |
+| "Buy $50 of Google" → live GOOGL quotes across 4 venues (Robinhood Chain, Base, Ethereum via Uniswap; Hedera via SODAX) vs. the Chainlink reference | Uniswap, Hedera (live data) |
+| OpenAI explains why the cheapest all-in venue wins (Ethereum loses on gas at $50) | Hedera Smartest DeFi |
+| Another agent calls `/v1/orders` and pays via x402 in Hedera USDC | Hedera |
+| SODAX buy on Hedera; the stock token is delivered to the payer (HashScan link) | Hedera (DeFi action on Hedera) |
+| The decision appears in the HCS log on HashScan | Hedera |
+| `alice.phluxtrade.eth` resolves to the agent's vaults, HCS topic and agent card | ENS |
+| "Buy $5,000" → over the vault cap → escalated to the owner → `ownerExecute` | Hedera guardrails |
