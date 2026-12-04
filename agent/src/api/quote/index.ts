@@ -1,11 +1,11 @@
-// GET /v1/quote?asset=GOOGL&side=buy&notionalUsd=100 (x402-paid).
-// Ranking (WP-13) is not wired yet: the default provider returns a clearly-labelled mock and
-// reports which venue/reference plugins the registry discovered. A later PR swaps the provider.
+// GET /v1/quote?asset=GOOGL&side=buy&notionalUsd=50[&vault=0x…] (x402-paid).
+// Served by the live pipeline (src/pipeline): venues → reference → ranking → policy → HCS log.
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiRoute } from '../../types.local';
-import { loadReferenceSources, loadVenues } from '../../registry';
 import { paid, quotePriceUsd, type PaidConfig, type PaidEnv } from '../../payments';
+import { quotePipeline, type PipelineDeps, type PipelineResponse } from '../../pipeline';
+import { defaultDeps } from '../../pipeline/defaults';
 
 export const quoteQuery = z.object({
   asset: z
@@ -15,55 +15,23 @@ export const quoteQuery = z.object({
     .regex(/^[A-Z][A-Z0-9.]{0,9}$/, 'ticker like GOOGL'),
   side: z.enum(['buy', 'sell']),
   notionalUsd: z.coerce.number().positive().max(1_000_000),
+  vault: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/, 'EVM address')
+    .transform((v) => v as `0x${string}`)
+    .optional(),
 });
 export type QuoteQuery = z.infer<typeof quoteQuery>;
-
-export interface VenueQuoteRow {
-  venue: string;
-  chain: string;
-  /** USD per share, fees + gas included. */
-  allInPriceUsd: number;
-  estShares: number;
-  reasoning: string;
-}
-
-export interface QuoteResult {
-  source: 'mock' | 'live';
-  asset: string;
-  side: 'buy' | 'sell';
-  notionalUsd: number;
-  quotedAt: string;
-  venues: VenueQuoteRow[];
-  /** Plugins the registry found (mock mode only reports them). */
-  discovered?: { venues: string[]; references: string[] };
-}
+export type QuoteResult = PipelineResponse;
 
 export interface QuoteProvider {
   quote(q: QuoteQuery): Promise<QuoteResult>;
 }
 
-/** Placeholder until venues + ranking land. Numbers are illustrative, not market data. */
-export const mockQuoteProvider: QuoteProvider = {
-  async quote(q) {
-    const [venues, refs] = await Promise.all([loadVenues(), loadReferenceSources()]);
-    const row = (venue: string, chain: string, px: number): VenueQuoteRow => ({
-      venue,
-      chain,
-      allInPriceUsd: px,
-      estShares: Number((q.notionalUsd / px).toFixed(6)),
-      reasoning: 'mock: ranking not wired yet',
-    });
-    return {
-      source: 'mock',
-      asset: q.asset,
-      side: q.side,
-      notionalUsd: q.notionalUsd,
-      quotedAt: new Date().toISOString(),
-      venues: [row('uniswap', 'base', 100.0), row('sodax', 'hedera', 100.25)],
-      discovered: { venues: venues.map((v) => v.kind), references: refs.map((r) => r.id) },
-    };
-  },
-};
+/** Live provider; deps are injectable for tests, else built from env on first use. */
+export function pipelineProvider(deps?: PipelineDeps): QuoteProvider {
+  return { quote: (q) => quotePipeline(q, deps ?? defaultDeps()) };
+}
 
 export interface QuoteRouteOptions {
   provider?: QuoteProvider;
@@ -72,7 +40,7 @@ export interface QuoteRouteOptions {
 }
 
 export function createQuoteApp(opts: QuoteRouteOptions = {}): Hono<PaidEnv> {
-  const provider = opts.provider ?? mockQuoteProvider;
+  const provider = opts.provider ?? pipelineProvider();
   const app = new Hono<PaidEnv>();
   app.get(
     '/',
