@@ -14,7 +14,10 @@ ETHGlobal requires builders to disclose how AI was used and to separate AI outpu
 | Mainnet (not testnet) | **Human** | |
 | Gemini as the agent LLM | **Human** | |
 | Solo build | **Human** | |
-| Tier-1 chains: Ethereum + BNB (Ondo via Uniswap) + Hedera control plane | AI proposed from research, pending Day-1 verification | See docs/CHAINS.md |
+| Vault model: per-user vault on every chain for the MVP; shortfall filler from builder capital = stretch; full solver = roadmap | AI laid out options, **human chose** | Builder preferred the solver model long-term but chose per-user vaults to avoid fronting capital |
+| Trading chains: **Ethereum, BNB Chain, Base, Robinhood Chain** | **Human chose** (after AI research incl. Base and Robinhood Chain) | Subject to Day-1 checks |
+| Hedera = agent home (HCS log, scheduler, treasury DeFi action) unless stock liquidity exists | **Human decided**; AI research confirmed no tradable Hedera stock AMM liquidity | |
+| Issuer-aware asset model (one stock, many issuer tokens) | AI proposed after finding Coinbase tokens on Base | |
 | Bounty targets: Hedera Smartest DeFi, Uniswap, ENS (+ Bloxchain stretch) | AI proposed, **human accepted** | |
 
 ## Session log
@@ -33,4 +36,8 @@ ETHGlobal requires builders to disclose how AI was used and to separate AI outpu
 - A comparison of vault custody models (per-user / pooled / solver float) with a recommendation.
 - Drafted `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/CHAINS.md` and this file.
 
-**Human review:** the builder reviews these docs before code begins. Changes will be logged in the next session.
+6. Asked about other chains besides Ethereum/BNB, then specifically Base. The AI researched Robinhood Chain (Ondo + Robinhood tokens on Uniswap) and Base (Coinbase stock tokens, Chainlink feeds, Aerodrome liquidity).
+7. Weighed the solver-float model, noted it needs the builder's capital, and settled on per-user vaults for the MVP.
+8. Chose Ethereum, BNB, Base and Robinhood Chain; asked to check Hedera liquidity, with Hedera as the agent's home otherwise. The AI found none tradable (Swarm = redemption pool, SODAX = cross-chain intent routing).
+
+**Human review:** the builder approved building per the plan.

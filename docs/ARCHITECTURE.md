@@ -24,8 +24,8 @@
             ┌──────────────────┬──────────────────┬─────────────┼──────────────┬───────────────┐
             ▼                  ▼                  ▼             ▼              ▼               ▼
    Uniswap Trading API   Price oracle      Bridge API      EVM RPCs       Hedera SDK        ENS
-   (quotes + calldata)   (Pyth/Chainlink   (LI.FI) for     (Ethereum,     HCS topic =       *.phlux.eth
-   Ethereum, BNB         equity feeds)     USDC rebalance  BNB, …)        decision log;     text records
+   (quotes + calldata)   (Chainlink/Pyth   (CCTP, LI.FI)   (Ethereum,     HCS topic =       *.phlux.eth
+   ETH, BNB, Base, RH    equity feeds)     USDC rebalance  BNB, Base, RH) decision log;     text records
                                                                           HSS schedules;
                                                                           Hedera DeFi action
                                                     │
@@ -76,6 +76,8 @@ Trades above `maxTradeUsdc` revert onchain. The UI then asks the owner to approv
 
 *Stretch:* replace the bespoke policy with a **Bloxchain Governed Account**.
 
+*Forward-compatible hook (roadmap / stretch):* `settleFill(filler, amount, fillId)` lets the agent repay an allowlisted **Phlux filler** address (within caps) after it has observed delivery on another chain. The builder's float then covers only cash *shortfalls* on the cheapest chain. It is not needed for the MVP.
+
 ### 2.2 Agent service (`agent/`, TypeScript)
 
 - **LLM:** Gemini (function calling). The LLM plans and explains; **it never signs**. All transactions go through deterministic code paths that re-check policy.
@@ -85,7 +87,7 @@ Trades above `maxTradeUsdc` revert onchain. The UI then asks the owner to approv
 |---|---|
 | `parse_intent(text)` | NL → `{asset, side, notionalUsd, maxSlippageBps, urgency}` |
 | `get_reference_price(asset)` | Oracle price + market status (open/closed, next open) |
-| `get_quotes(asset, side, notional)` | Uniswap Trading API quote on each Tier-1 chain (+ Solana read-only) |
+| `get_quotes(asset, side, notional)` | For every accepted issuer token on Ethereum, BNB, Base and Robinhood Chain: a Uniswap Trading API quote (Aerodrome adapter on Base if needed). Solana: read-only Jupiter quote. |
 | `estimate_gas_usd(chain, route)` | Gas × native-token price |
 | `get_vault_balances(user)` | USDC + stock balances per chain |
 | `rank_venues(...)` | **Deterministic** effective-price ranking (see §3) |
@@ -108,7 +110,7 @@ Trades above `maxTradeUsdc` revert onchain. The UI then asks the owner to approv
    "quotes":[{"chain":"bnb","px":…,"gasUsd":…,"effective":…}, …],
    "decision":"execute","chain":"bnb","reasoning":"…","tx":"0x…"}
   ```
-- **DeFi action on Hedera:** Swarm redemption pool trade if verified; otherwise a real swap on SaucerSwap (e.g. HBAR → USDC to fund the agent's operations). See CHAINS.md.
+- **DeFi action on Hedera:** Hedera has no tradable tokenized-stock AMM liquidity (verified 2026-12-04), so the agent manages its **own operating treasury** there: it swaps HBAR ↔ USDC on SaucerSwap within limits, to fund HCS fees and gas top-ups. Stretch: SODAX intent SDK to buy stocks from Hedera USDC. See CHAINS.md §4.
 - Optional: ERC-8004 / HCS-14 agent identity registration.
 
 ### 2.4 ENS

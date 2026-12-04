@@ -40,7 +40,7 @@ Each user gets a **personal AI agent** with limited trading rights over the user
 
 ### Goals (hackathon)
 - G1. Natural-language investing intent → executed onchain trade on the best venue, on **mainnet**.
-- G2. Price comparison across **≥ 2 chains** for the same stock, with a transparent all-in cost breakdown.
+- G2. Price comparison for the same stock across **Ethereum, BNB Chain, Base and Robinhood Chain** (≥ 2 required for the demo, 4 targeted), with a transparent all-in cost breakdown, across issuers (Ondo, Coinbase, Robinhood).
 - G3. Non-custodial: funds stay in a vault owned by the user. The agent can only trade within onchain limits.
 - G4. Every agent decision is auditable (HCS) and the agent is discoverable (ENS).
 - G5. A live web app judges can use, plus a demo video under 4 minutes.
@@ -108,7 +108,8 @@ Each user gets a **personal AI agent** with limited trading rights over the user
 | *Stretch:* Bloxchain | Vault guardrails implemented as a Bloxchain Governed Account (allowed vs. rejected actions). |
 
 ## 9. Roadmap (post-hackathon)
-1. **Protocol solver float**: Phlux fills on the cheap chain instantly from its own inventory; the user pays on their home chain (intent-based, like UniswapX/Across).
+1. **Shortfall filler (first step towards a solver).** When the user's cash on the cheapest chain is too low, Phlux's own float covers *only the shortfall* and is repaid from the user's cash on another chain. Needs builder capital, so it's a hackathon *stretch* only.
+1b. **Full protocol solver float**: Phlux fills whole orders instantly from its own inventory; the user pays on their home chain (intent-based, like UniswapX/Across).
 2. **Solana execution** (deepest xStocks/Ondo liquidity).
 3. **x402 / A2A service**: sell "best execution quotes for tokenized stocks" to other agents.
 4. TEE-held agent keys; passkey approvals.
@@ -118,7 +119,7 @@ Each user gets a **personal AI agent** with limited trading rights over the user
 | Risk | Impact | Mitigation / check |
 |---|---|---|
 | Ondo tokens may restrict transfers to allowlisted addresses, so our vault contract might not be able to hold them | **Blocks design** | Day-1 spike: transfer a tiny amount to a fresh contract on mainnet. Fallback: smart-account wallet (Safe) or xStocks. |
-| No liquid tokenized-stock venue on Hedera | Weakens Hedera bounty | Check Swarm redemption pool; otherwise Hedera hosts identity/audit/scheduler + a real USDC DeFi action. |
+| No liquid tokenized-stock venue on Hedera (**confirmed 2026-12-04**) | Hedera can't be a trading venue | Hedera = agent home: identity, HCS decision log, scheduler, plus the agent's own treasury DeFi action on SaucerSwap. Stretch: SODAX intent SDK. |
 | Thin liquidity → small orders only | Demo realism | Keep notional small; show slippage in reasoning. |
 | Ethereum gas dominates small orders | Agent may always pick L2/BNB | That's correct behaviour. Show it in the demo. |
 | Agent hot key compromise | Loss up to daily cap | Onchain caps, allowlists, withdraw-to-owner only, instant revoke. |

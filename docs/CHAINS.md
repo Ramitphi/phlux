@@ -38,31 +38,37 @@ Phlux runs three kinds of opportunity, from simplest to most advanced:
 ### Same stock, different issuers
 On Base, "Google" is Coinbase's `GOOGLc`; on Ethereum/BNB it's Ondo's `GOOGLon`; on Robinhood Chain it's both Ondo and Robinhood tokens. They track the same share but are **different tokens with different issuer and redemption risk**. Phlux therefore models an **asset = underlying stock** with a list of **issuer tokens per chain**. The user chooses which issuers they accept (default: all), and the agent compares across all accepted tokens. Cross-issuer gaps (e.g. GOOGLc on Base vs GOOGLon on BNB) are part of the opportunity set.
 
-## 4. Proposed coverage tiers
+## 4. Coverage (decided 2026-12-04)
 
-### Tier 1: v1 MVP (build this first)
-| Chain | Role | Venue | Cash in vault |
-|---|---|---|---|
-| **Ethereum** | Trading venue | Uniswap Trading API (Ondo stocks) | USDC |
-| **BNB Chain** | Trading venue | Uniswap Trading API (Ondo stocks) | USDC (Binance-peg) |
-| **Hedera** | Agent control plane: HCS decision log, scheduler, agent account; **≥1 DeFi action** | Swarm redemption pool (if verified) **or** a real USDC/HBAR DeFi action on SaucerSwap | USDC / HBAR |
-| **Ethereum (ENS)** | Agent identity: `*.phlux.eth` | ENS (mainnet if budget allows, else Sepolia) | — |
+### Trading venues: where the user's vault holds cash + stock
+| Chain | Issuer tokens | Venue | Cash rail | Notes |
+|---|---|---|---|---|
+| **Ethereum** | Ondo (`…on`) | Uniswap Trading API / UniswapX | CCTP | High gas, so best for larger orders |
+| **BNB Chain** | Ondo (`…on`) | Uniswap Trading API | LI.FI (no CCTP for BNB USDC) | Same token as Ethereum, cheap gas |
+| **Base** | Coinbase (`…c`) | Uniswap Trading API; Aerodrome adapter if Uniswap depth is poor | CCTP | Chainlink equity feeds = reference price |
+| **Robinhood Chain** | Ondo (bridged) + Robinhood stock tokens | Uniswap (v4 StablePair pools) | ⚠️ verify | Cross-issuer swaps on a single chain |
 
-This alone gives real, same-asset, cross-chain price comparison (Ethereum vs. BNB) with **very different gas profiles**. Expect the agent to pick BNB for small orders and to consider Ethereum only for larger ones or when BNB is at a premium. That makes for a good, explainable demo.
+Build order: Ethereum + BNB first (same token, simplest), then Base, then Robinhood Chain. A chain that fails its Day-1 check is dropped, not hacked around.
 
-### Tier 2: if time allows (EVM, same vault code)
-| Chain | Why | Check |
-|---|---|---|
-| **Base** (co-top Tier-2 pick) | Coinbase stock tokens; cheap gas; native USDC/CCTP; Chainlink equity feeds for the reference price | ⚠️ B20 holdability by contracts; Uniswap API vs. Aerodrome depth (may need an Aerodrome/aggregator adapter) |
-| **Robinhood Chain** (co-top Tier-2 pick) | Same Ondo stocks + Robinhood stock tokens, all on Uniswap; cheap L2 gas; adds cross-issuer arbitrage | ⚠️ Trading API chain support; USDC bridge route; which 15 Ondo tickers |
-| **Mantle** (xStocks, live Apr 2026 via Fluxion DEX) | Another xStocks venue | ⚠️ pool depth; not Uniswap |
-| **Arbitrum / Optimism / Ink** (xStocks) | Cheap gas, CCTP-native USDC → cheap rebalancing | ⚠️ need real xStocks pools with depth |
-| Hedera as a *trading* venue (Swarm) | Makes Hedera a first-class venue, not just the control plane | ⚠️ buy-side availability |
+### Hedera: the agent's home (control plane)
+Research result (2026-12-04): **Hedera has no AMM liquidity for tokenized stocks the agent can trade.**
+- **Swarm** (AAPL, TSLA, MSTR…): a *redemption pool* that sells to USDC instantly, with liquidity from traditional markets. Buying goes through Swarm issuance; contract-triggered buy/sell was "being built" as of 2025 and is unconfirmed.
+- **HashPack × SODAX** (AAPL, NVDA, TSLA, SPY; live ~Oct 2026): pay with Hedera USDC/HBAR, and SODAX routes **intent-based, cross-chain** to Robinhood stock liquidity elsewhere ("without LP reliance"). There's an SDK (docs.sodax.com), but the token format and destination are unclear.
 
-### Tier 3: read-only price reference (no execution in v1)
+So Hedera is the **agent's home**:
+- agent account (identity, fee payer) and optional ERC-8004 / HCS-14 registration;
+- **HCS topic per agent** = the immutable decision log;
+- **Schedule Service** for recurring rebalance/relocation checks;
+- **≥1 real DeFi action on Hedera** (Smartest DeFi bounty requirement): the agent manages its own operating treasury there, e.g. swapping HBAR ↔ USDC on SaucerSwap to keep its HCS fee balance topped up within limits.
+- *Stretch:* use the SODAX SDK as a fifth "venue" (buy a stock from Hedera USDC via an intent) if the SDK proves workable.
+
+### Read-only price reference
 | Chain | Why |
 |---|---|
-| **Solana** (Ondo + xStocks via Jupiter quote API) | Deepest liquidity, so the best "fair price" signal. The agent can say *"Solana is cheaper but not executable yet"*, which is honest and shows the roadmap. |
+| **Solana** (Ondo + xStocks via Jupiter quote API) | Deepest tokenized-stock liquidity, so the best "fair price" signal; not executable in v1 |
+
+### Not in scope
+Mantle, Arbitrum, Optimism, Ink (thin or unproven liquidity), Dinari (permissioned), Tachi.
 
 ## 5. Day-1 feasibility checks
 
@@ -70,7 +76,8 @@ This alone gives real, same-asset, cross-chain price comparison (Ethereum vs. BN
 - [ ] Uniswap Trading API: get a USDC → GOOGLon quote on **both** chains for $10 / $100 / $1,000 and record the spreads.
 - [ ] Send a tiny amount of GOOGLon to a freshly deployed contract on BNB. Does it arrive (allowlist check)?
 - [ ] Reference price source: confirm a live equity feed (Pyth or Chainlink) for GOOGL/AAPL, and its off-hours behaviour.
-- [ ] Hedera: is the Swarm redemption pool callable, and what are its buy and sell paths? Otherwise pick the SaucerSwap action.
+- [x] Hedera stock liquidity: none tradable via AMM (see §4). Hedera = agent home.
+- [ ] Hedera: SaucerSwap HBAR↔USDC route for the agent's treasury action; (stretch) SODAX SDK feasibility.
 - [ ] Base: GOOGLc address; can a fresh contract receive it (B20 rules)? Uniswap Trading API quote vs. Aerodrome for $10/$100; Chainlink feed address for GOOGL.
 - [ ] Robinhood Chain: does the Uniswap Trading API quote there? Which Ondo tickers are bridged, and how deep are the pools?
 - [ ] Bridge: a LI.FI quote for USDC Ethereum ↔ BNB at $50 (fee and time).
@@ -83,6 +90,8 @@ This alone gives real, same-asset, cross-chain price comparison (Ethereum vs. BN
 - Ondo Global Markets docs: https://docs.ondo.finance/ondo-global-markets/overview
 - Ondo on Solana: https://solana.com/news/ondo-global-markets-tokenized-stocks-etfs-solana
 - Swarm on Hedera: https://thedefiant.io/news/defi/swarm-launches-defi-compatible-tokenized-stocks-on-hedera · https://hedera.com/case-study/swarm/
+- Swarm mechanics: https://hedera.foundation/blog/swarm-enables-compliant-stocks-on-hedera
+- HashPack × SODAX live: https://genfinity.io/2026/10/08/hashpack-stock-trading-live-sodax/ · https://dailycoin.com/hashpack-adds-hbar-tokenized-stock-without-lp-reliance/ · https://docs.sodax.com/developers/packages/sdk
 - HashPack × SODAX: https://genfinity.io/2026/09/14/hashpack-tokenized-stocks-hedera-sodax-robinhood/
 - Robinhood Chain mainnet: https://www.theblock.co/post/406918/ · https://blog.uniswap.org/robinhood-chain-is-live
 - Ondo on Robinhood Chain (Uniswap pools): https://cryptobriefing.com/ondo-brings-15-tokenized-stocks-to-robinhood-chain-with-uniswap-liquidity-pools/
