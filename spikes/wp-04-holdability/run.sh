@@ -5,6 +5,8 @@
 # to fall back to `deal` (which bypasses issuer hooks for the funding step only).
 set -euo pipefail
 cd "$(dirname "$0")"
+# forge-std is not vendored; fetch it on first run.
+[ -d lib/forge-std ] || git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std lib/forge-std
 ETH=https://ethereum-rpc.publicnode.com
 BSC=https://bsc-rpc.publicnode.com
 BASE=https://base-rpc.publicnode.com

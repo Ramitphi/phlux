@@ -66,7 +66,7 @@ The source can't be read from this session because Blockscout sits behind a Clou
 ```bash
 # Foundry >= 1.8.4 is required for Base B20 precompiles (1.10.0 used).
 cd spikes/wp-04-holdability
-./run.sh                      # all six tokens; writes out/raw/<label>.json
+./run.sh                      # clones forge-std into lib/ on first run, then runs all six tokens; writes out/raw/<label>.json
 # one token:
 LABEL=googlc-base TOKEN=0xb2000000000000000000002D0BA3164cc74f58B7 \
 WHALE=0x16c70f04c3080a127486cdf5a4c33c066bbf47c3 \

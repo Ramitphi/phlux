@@ -1,4 +1,5 @@
 build/
 cache/
+lib/
 # root .gitignore ignores out/ (Foundry default); this spike keeps its results there
 !out/
