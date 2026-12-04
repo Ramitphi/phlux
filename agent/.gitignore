@@ -1,0 +1,3 @@
+# Build-time plugin registry (scripts/gen-registry.ts)
+src/registry.generated.ts
+test/fixtures/registry.generated.ts
