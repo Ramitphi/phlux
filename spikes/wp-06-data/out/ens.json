@@ -1,0 +1,66 @@
+{
+  "fetchedAt": "2026-12-04T14:10:47.048Z",
+  "ethUsd": 1585.02536958,
+  "registrar": {
+    "ensv2": "0xd6d8369e55c94ae8afa714e6cf7ab5be54d5cc81",
+    "ensv1Legacy": "0x59E16fcCd424Cc24e280Be16E11Bcd56fb0CE547"
+  },
+  "names": [
+    {
+      "name": "phlux.eth",
+      "ensv2Available": false,
+      "ensv2RegisterUsdc1y": null,
+      "ensv2PremiumUsdc": null,
+      "expiresV1": "2027-01-16T16:00:30.000Z",
+      "currentAddr": "0xBb7960e25e677Ff6675265D9E258259F1a96F0B7",
+      "ensv1Available": false,
+      "ensv1RentPriceEth1y": "0.003154523641050921"
+    },
+    {
+      "name": "phluxagent.eth",
+      "ensv2Available": true,
+      "ensv2RegisterUsdc1y": 8.000021,
+      "ensv2PremiumUsdc": 0,
+      "expiresV1": null,
+      "currentAddr": null,
+      "ensv1Available": true,
+      "ensv1RentPriceEth1y": "0.003154523641050921"
+    },
+    {
+      "name": "phlux-agents.eth",
+      "ensv2Available": true,
+      "ensv2RegisterUsdc1y": 8.000021,
+      "ensv2PremiumUsdc": 0,
+      "expiresV1": null,
+      "currentAddr": null,
+      "ensv1Available": true,
+      "ensv1RentPriceEth1y": "0.003154523641050921"
+    },
+    {
+      "name": "phluxai.eth",
+      "ensv2Available": true,
+      "ensv2RegisterUsdc1y": 8.000021,
+      "ensv2PremiumUsdc": 0,
+      "expiresV1": null,
+      "currentAddr": null,
+      "ensv1Available": true,
+      "ensv1RentPriceEth1y": "0.003154523641050921"
+    }
+  ],
+  "subnameCost": {
+    "assumptions": {
+      "createSubname": 140972,
+      "setTextFirst": 93526,
+      "setTextInMulticall": 70000,
+      "recordsPerAgent": 6,
+      "gasUnitsPerAgent": 584498
+    },
+    "l1GasGwei": "0.443159722",
+    "baseGasGwei": "0.006",
+    "l1NameWrapperPerAgentUsd": 0.4105627357155444,
+    "l1RecordsOnlyPerAgentUsd": 0.31154126775621566,
+    "durinBaseL2PerAgentUsd": 0.005558664950812625,
+    "offchainGatewayPerAgentUsd": 0,
+    "oneTimeL1SetResolverUsd": 0.06569447700510866
+  }
+}

@@ -1,0 +1,3 @@
+node_modules/
+# Spike results are deliverables; the root .gitignore ignores out/ (Foundry), so re-include it here.
+!out/

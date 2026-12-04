@@ -1,0 +1,381 @@
+{
+  "fetchedAt": "2026-12-04T14:09:22.853Z",
+  "supported": {
+    "robinhood4663": true,
+    "hedera295": false
+  },
+  "chainCount": 69,
+  "chainIds": [
+    1,
+    1151111081099710,
+    42161,
+    4663,
+    8453,
+    1337,
+    999,
+    143,
+    56,
+    20000000000001,
+    9270000000000000,
+    10,
+    137,
+    43114,
+    100,
+    1088,
+    11155111,
+    11155420,
+    122,
+    130,
+    1329,
+    13371,
+    14,
+    146,
+    1480,
+    16661,
+    1672,
+    1776,
+    1868,
+    196,
+    20000000000005,
+    2020,
+    25,
+    252,
+    2741,
+    2818,
+    30,
+    324,
+    33139,
+    34443,
+    3586256,
+    40,
+    421614,
+    4217,
+    42170,
+    42220,
+    42793,
+    43111,
+    4326,
+    480,
+    50,
+    5000,
+    5031,
+    5042,
+    5042002,
+    534352,
+    57073,
+    59144,
+    728126428,
+    747,
+    747474,
+    80094,
+    8217,
+    84532,
+    88,
+    9745,
+    988,
+    98866,
+    99901
+  ],
+  "quotes": [
+    {
+      "route": "Ethereum USDC → BSC USDC",
+      "fromChain": 1,
+      "toChain": 56,
+      "amountUsd": 50,
+      "ok": true,
+      "tool": "across",
+      "toolName": "AcrossV4",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:across"
+      ],
+      "feeUsd": 0.1333,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.1897,
+      "durationSec": 2,
+      "toAmount": 49.86687500000001,
+      "toAmountMin": 49.86687500000001,
+      "toAmountUsd": 49.923,
+      "toToken": "USDC 0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 0.1252,
+          "included": true
+        },
+        {
+          "name": "Relayer fee",
+          "usd": 0.005,
+          "included": true
+        },
+        {
+          "name": "Relayer gas fee",
+          "usd": 0.0031,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "Ethereum USDC → BSC USDC",
+      "fromChain": 1,
+      "toChain": 56,
+      "amountUsd": 500,
+      "ok": true,
+      "tool": "across",
+      "toolName": "AcrossV4",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:across"
+      ],
+      "feeUsd": 1.3054000000000001,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.1897,
+      "durationSec": 2,
+      "toAmount": 498.69698700000004,
+      "toAmountMin": 498.69698700000004,
+      "toAmountUsd": 499.2584,
+      "toToken": "USDC 0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 1.2523,
+          "included": true
+        },
+        {
+          "name": "Relayer fee",
+          "usd": 0.05,
+          "included": true
+        },
+        {
+          "name": "Relayer gas fee",
+          "usd": 0.0031,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "BSC USDC → Base USDC",
+      "fromChain": 56,
+      "toChain": 8453,
+      "amountUsd": 50,
+      "ok": true,
+      "tool": "across",
+      "toolName": "AcrossV4",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:across"
+      ],
+      "feeUsd": 0.1329,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.0052,
+      "durationSec": 1,
+      "toAmount": 49.867237,
+      "toAmountMin": 49.867237,
+      "toAmountUsd": 49.9312,
+      "toToken": "USDC 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 0.1251,
+          "included": true
+        },
+        {
+          "name": "Relayer fee",
+          "usd": 0.005,
+          "included": true
+        },
+        {
+          "name": "Relayer gas fee",
+          "usd": 0.0028,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "BSC USDC → Base USDC",
+      "fromChain": 56,
+      "toChain": 8453,
+      "amountUsd": 500,
+      "ok": true,
+      "tool": "across",
+      "toolName": "AcrossV4",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:across"
+      ],
+      "feeUsd": 1.3067,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.0052,
+      "durationSec": 1,
+      "toAmount": 498.69476,
+      "toAmountMin": 498.69476,
+      "toAmountUsd": 499.3346,
+      "toToken": "USDC 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 1.2514,
+          "included": true
+        },
+        {
+          "name": "Relayer fee",
+          "usd": 0.0525,
+          "included": true
+        },
+        {
+          "name": "Relayer gas fee",
+          "usd": 0.0028,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "Base USDC → Robinhood Chain USDC",
+      "fromChain": 8453,
+      "toChain": 4663,
+      "amountUsd": 50,
+      "ok": false,
+      "error": "404 https://li.quest/v1/quote?fromChain=8453&toChain=4663&fromToken=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&toToken=USDC&fromAmount=50000000&fromAddress=0x000000000000000000000000000000000000dEaD&slippage=0.005: {\"message\":\"Could not find token 'USDC' on chain '4663' (USDC)\",\"code\":1003}"
+    },
+    {
+      "route": "Base USDC → Robinhood Chain USDC",
+      "fromChain": 8453,
+      "toChain": 4663,
+      "amountUsd": 500,
+      "ok": false,
+      "error": "404 https://li.quest/v1/quote?fromChain=8453&toChain=4663&fromToken=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&toToken=USDC&fromAmount=500000000&fromAddress=0x000000000000000000000000000000000000dEaD&slippage=0.005: {\"message\":\"Could not find token 'USDC' on chain '4663' (USDC)\",\"code\":1003}"
+    },
+    {
+      "route": "Base USDC → Robinhood Chain USDG",
+      "fromChain": 8453,
+      "toChain": 4663,
+      "amountUsd": 50,
+      "ok": true,
+      "tool": "lifiIntents",
+      "toolName": "LI.FI Intents",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:lifiIntents"
+      ],
+      "feeUsd": 0.1252,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.0027,
+      "durationSec": 4,
+      "toAmount": 49.860394,
+      "toAmountMin": 49.860394,
+      "toAmountUsd": 49.95,
+      "toToken": "USDG 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 0.1252,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "Base USDC → Robinhood Chain USDG",
+      "fromChain": 8453,
+      "toChain": 4663,
+      "amountUsd": 500,
+      "ok": true,
+      "tool": "lifiIntents",
+      "toolName": "LI.FI Intents",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:lifiIntents"
+      ],
+      "feeUsd": 1.2516,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.0027,
+      "durationSec": 4,
+      "toAmount": 498.700274,
+      "toAmountMin": 498.700274,
+      "toAmountUsd": 499.5969,
+      "toToken": "USDG 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 1.2516,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "Base USDC → Ethereum USDC",
+      "fromChain": 8453,
+      "toChain": 1,
+      "amountUsd": 50,
+      "ok": true,
+      "tool": "polymer",
+      "toolName": "Polymer (Fast)",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:polymer"
+      ],
+      "feeUsd": 0.13670000000000002,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.003,
+      "durationSec": 10,
+      "toAmount": 49.863528,
+      "toAmountMin": 49.863528,
+      "toAmountUsd": 49.9534,
+      "toToken": "USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 0.1252,
+          "included": true
+        },
+        {
+          "name": "Polymer fee",
+          "usd": 0.005,
+          "included": true
+        },
+        {
+          "name": "CCTP service fee",
+          "usd": 0.0065,
+          "included": true
+        }
+      ]
+    },
+    {
+      "route": "Base USDC → Ethereum USDC",
+      "fromChain": 8453,
+      "toChain": 1,
+      "amountUsd": 500,
+      "ok": true,
+      "tool": "polymer",
+      "toolName": "Polymer (Fast)",
+      "steps": [
+        "protocol:feeCollection",
+        "cross:polymer"
+      ],
+      "feeUsd": 1.3664,
+      "feeUsdPaidSeparately": 0,
+      "gasUsd": 0.003,
+      "durationSec": 10,
+      "toAmount": 498.635287,
+      "toAmountMin": 498.635287,
+      "toAmountUsd": 499.5344,
+      "toToken": "USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "feeBreakdown": [
+        {
+          "name": "LIFI Fixed Fee",
+          "usd": 1.2516,
+          "included": true
+        },
+        {
+          "name": "Polymer fee",
+          "usd": 0.0499,
+          "included": true
+        },
+        {
+          "name": "CCTP service fee",
+          "usd": 0.0649,
+          "included": true
+        }
+      ]
+    }
+  ]
+}
