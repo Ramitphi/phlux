@@ -1,0 +1,25 @@
+{
+  "name": "spike-wp-05-hedera",
+  "private": true,
+  "type": "module",
+  "description": "WP-05 spike: SODAX stock swaps on Hedera, SaucerSwap fallback, Hedera connectivity. Read-only; no transactions.",
+  "scripts": {
+    "tokens": "tsx src/tokens.ts",
+    "quotes": "tsx src/quotes.ts",
+    "saucerswap": "tsx src/saucerswap.ts",
+    "connectivity": "tsx src/connectivity.ts",
+    "typecheck": "tsc --noEmit",
+    "all": "pnpm tokens && pnpm quotes && pnpm saucerswap && pnpm connectivity"
+  },
+  "dependencies": {
+    "@hashgraph/sdk": "^2.81.0",
+    "@sodax/sdk": "^2.4.0",
+    "@sodax/wallet-sdk-core": "^2.4.0",
+    "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
