@@ -17,9 +17,9 @@ describe('registry', () => {
     expect((await loadApiRoutes(fixtures('api'))).map((r) => r.basePath)).toEqual(['/echo']);
   });
 
-  it('returns [] for a missing root, and the real src stubs load cleanly', async () => {
+  it('returns [] for a missing root, and the real src folders load cleanly', async () => {
     expect(await loadVenues(fixtures('nope'))).toEqual([]);
-    await expect(loadVenues()).resolves.toEqual([]);
+    expect((await loadVenues()).map((v) => v.kind)).toContain('uniswap');
     await expect(loadReferenceSources()).resolves.toEqual([]);
   });
 });
