@@ -15,6 +15,7 @@ Phlux gives every user a personal AI agent with limited trading rights over thei
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Chain coverage & arbitrage model](docs/CHAINS.md)
+- [Bounty map: how each sponsor is used](docs/BOUNTIES.md)
 - [AI provenance log](docs/AI_PROVENANCE.md)
 - Context: [workshop briefing](docs/context/hackathon-workshops-briefing.md) · [prizes & requirements](docs/context/prizes-and-requirements.md)
 
