@@ -1,0 +1,243 @@
+{
+  "fetchedAt": "2026-12-04T14:10:27.430Z",
+  "stock": "GOOGL",
+  "reference": {
+    "source": "SODAX solver oracle GET /v1/intent/oracle (the solver mark; per SODAX docs = Robinhood Chain Chainlink feed, else Robinhood price API)",
+    "priceUsd": 289.73167515,
+    "hbarUsd": 0.048180890000000004
+  },
+  "solverFeeFor100Usdc": {
+    "fee": "100000"
+  },
+  "suggestedDeadline": {
+    "deadline": "1796393725"
+  },
+  "quotes": [
+    {
+      "label": "Hedera USDC -> Hedera GOOGL $1",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "1000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 1,
+      "usdIn": 1,
+      "error": "Error: POST https://api.sodax.com/v1/swaps/quote -> 422 {\"message\":\"getQuote failed: Input amount too low\",\"code\":-23}"
+    },
+    {
+      "label": "Hedera USDC -> Hedera GOOGL $2",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "2000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 2,
+      "usdIn": 2,
+      "quotedOut": 0.00508924,
+      "impliedPxUsd": 392.986,
+      "costVsOraclePct": 35.638,
+      "costUsd": 0.5255,
+      "latencyMs": 722
+    },
+    {
+      "label": "Hedera USDC -> Hedera GOOGL $5",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "5000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 5,
+      "usdIn": 5,
+      "quotedOut": 0.0154434,
+      "impliedPxUsd": 323.7629,
+      "costVsOraclePct": 11.746,
+      "costUsd": 0.5256,
+      "latencyMs": 321
+    },
+    {
+      "label": "Hedera USDC -> Hedera GOOGL $10",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "10000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 10,
+      "usdIn": 10,
+      "quotedOut": 0.03270031,
+      "impliedPxUsd": 305.8075,
+      "costVsOraclePct": 5.549,
+      "costUsd": 0.5257,
+      "latencyMs": 322
+    },
+    {
+      "label": "Hedera USDC -> Hedera GOOGL $100",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "100000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 100,
+      "usdIn": 100,
+      "quotedOut": 0.343314,
+      "impliedPxUsd": 291.2785,
+      "costVsOraclePct": 0.534,
+      "costUsd": 0.5311,
+      "latencyMs": 333
+    },
+    {
+      "label": "Hedera USDC -> Hedera GOOGL $1000",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "1000000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 1000,
+      "usdIn": 1000,
+      "quotedOut": 3.44835297,
+      "impliedPxUsd": 289.9935,
+      "costVsOraclePct": 0.09,
+      "costUsd": 0.9029,
+      "latencyMs": 416
+    },
+    {
+      "label": "Hedera GOOGL -> Hedera USDC $10",
+      "request": {
+        "tokenSrc": "0x0000000000000000000000000000000000a605ce",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x000000000000000000000000000000000006f89a",
+        "tokenDstChainKey": "hedera",
+        "amount": "3451469",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 0.0345146936206502,
+      "usdIn": 10,
+      "quotedOut": 9.950733,
+      "impliedPxUsd": 288.3043,
+      "costVsOraclePct": 0.495,
+      "costUsd": 0.0493,
+      "latencyMs": 347
+    },
+    {
+      "label": "Hedera GOOGL -> Hedera USDC $100",
+      "request": {
+        "tokenSrc": "0x0000000000000000000000000000000000a605ce",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x000000000000000000000000000000000006f89a",
+        "tokenDstChainKey": "hedera",
+        "amount": "34514694",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 0.34514693620650194,
+      "usdIn": 100,
+      "quotedOut": 99.733247,
+      "impliedPxUsd": 288.9588,
+      "costVsOraclePct": 0.267,
+      "costUsd": 0.2668,
+      "latencyMs": 341
+    },
+    {
+      "label": "Hedera HBAR -> Hedera GOOGL $1",
+      "request": {
+        "tokenSrc": "0x0000000000000000000000000000000000000000",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "2075511681",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 20.755116810835165,
+      "usdIn": 1,
+      "error": "Error: POST https://api.sodax.com/v1/swaps/quote -> 422 {\"message\":\"getQuote failed: Input amount too low\",\"code\":-23}"
+    },
+    {
+      "label": "Hedera HBAR -> Hedera GOOGL $10",
+      "request": {
+        "tokenSrc": "0x0000000000000000000000000000000000000000",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "20755116811",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 207.55116810835165,
+      "usdIn": 10,
+      "quotedOut": 0.0343715,
+      "impliedPxUsd": 290.9387,
+      "costVsOraclePct": 0.417,
+      "costUsd": 0.0415,
+      "latencyMs": 370
+    },
+    {
+      "label": "Hedera HBAR -> Hedera GOOGL $100",
+      "request": {
+        "tokenSrc": "0x0000000000000000000000000000000000000000",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x0000000000000000000000000000000000a605ce",
+        "tokenDstChainKey": "hedera",
+        "amount": "207551168108",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 2075.5116810835166,
+      "usdIn": 100,
+      "quotedOut": 0.34488105,
+      "impliedPxUsd": 289.955,
+      "costVsOraclePct": 0.077,
+      "costUsd": 0.077,
+      "latencyMs": 147
+    },
+    {
+      "label": "Hedera USDC -> Robinhood Chain GOOGL $10 (cross-chain)",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+        "tokenDstChainKey": "robinhood",
+        "amount": "10000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 10,
+      "usdIn": 10,
+      "quotedOut": 0.032716222024114366,
+      "impliedPxUsd": 305.6588,
+      "costVsOraclePct": 5.497,
+      "costUsd": 0.5211,
+      "latencyMs": 230
+    },
+    {
+      "label": "Hedera USDC -> Robinhood Chain GOOGL $100 (cross-chain)",
+      "request": {
+        "tokenSrc": "0x000000000000000000000000000000000006f89a",
+        "tokenSrcChainKey": "hedera",
+        "tokenDst": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+        "tokenDstChainKey": "robinhood",
+        "amount": "100000000",
+        "quoteType": "exact_input"
+      },
+      "amountIn": 100,
+      "usdIn": 100,
+      "quotedOut": 0.3433299130830774,
+      "impliedPxUsd": 291.265,
+      "costVsOraclePct": 0.529,
+      "costUsd": 0.5264,
+      "latencyMs": 276
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "phlux-spike-wp-03-quotes",
+  "private": true,
+  "type": "module",
+  "description": "WP-03 spike: stock token registry + Uniswap Trading API quote matrix (read-only)",
+  "scripts": {
+    "tokens": "tsx src/tokens.ts",
+    "pools": "tsx src/find-robinhood-pools.ts",
+    "typecheck": "tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck src/*.ts",
+    "quotes": "tsx src/tokens.ts && NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/quotes.ts && tsx src/report.ts"
+  },
+  "dependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^20.0.0"
+  }
+}

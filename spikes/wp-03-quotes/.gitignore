@@ -1,0 +1,3 @@
+node_modules/
+# root .gitignore excludes Foundry out/; spike results are deliverables
+!out/

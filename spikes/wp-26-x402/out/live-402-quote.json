@@ -1,0 +1,33 @@
+{
+    "x402Version": 2,
+    "error": "Payment required",
+    "resource": {
+        "url": "http://localhost:4021/v1/quote?asset=GOOGL&side=buy&notionalUsd=100",
+        "description": "Ranked venues for a tokenized-stock order",
+        "mimeType": "application/json"
+    },
+    "accepts": [
+        {
+            "scheme": "exact",
+            "network": "hedera:testnet",
+            "amount": "5000",
+            "asset": "0.0.429274",
+            "payTo": "0.0.1001",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+                "feePayer": "0.0.7162784"
+            }
+        },
+        {
+            "scheme": "exact",
+            "network": "hedera:testnet",
+            "amount": "2000000",
+            "asset": "0.0.0",
+            "payTo": "0.0.1001",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+                "feePayer": "0.0.7162784"
+            }
+        }
+    ]
+}

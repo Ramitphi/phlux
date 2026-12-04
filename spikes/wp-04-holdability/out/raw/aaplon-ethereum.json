@@ -1,0 +1,20 @@
+{
+  "a_whale_to_freshEOA_err": "0x",
+  "a_whale_to_freshEOA_ok": true,
+  "b_whale_to_contract_err": "0x",
+  "b_whale_to_contract_ok": true,
+  "c_contract_to_freshEOA_err": "0x",
+  "c_contract_to_freshEOA_ok": true,
+  "chainid": 1,
+  "d0_contract_approve_err": "0x",
+  "d0_contract_approve_ok": true,
+  "d1_transferFrom_contract_to_spender_err": "0x",
+  "d1_transferFrom_contract_to_spender_ok": true,
+  "d2_transferFrom_contract_to_thirdEOA_err": "0x",
+  "d2_transferFrom_contract_to_thirdEOA_ok": true,
+  "fork_block": 26557370,
+  "funded_contract_via_deal": false,
+  "label": "aaplon-ethereum",
+  "token": "0x14c3abF95Cb9C93a8b82C1CdCB76D72Cb87b2d4c",
+  "whale": "0x0D0707963952f2fBA59dD06f2b425ace40b492Fe"
+}

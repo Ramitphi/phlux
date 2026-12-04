@@ -1,0 +1,17 @@
+{
+  "name": "spike-wp-06-data",
+  "private": true,
+  "type": "module",
+  "description": "WP-06 spike: reference prices (Chainlink/Pyth), LI.FI cash-rail costs, ENS name check. Read-only.",
+  "scripts": {
+    "feeds": "tsx scripts/feeds.ts",
+    "pyth": "tsx scripts/pyth.ts",
+    "lifi": "tsx scripts/lifi.ts",
+    "ens": "tsx scripts/ens.ts",
+    "all": "tsx scripts/feeds.ts && tsx scripts/pyth.ts && tsx scripts/lifi.ts && tsx scripts/ens.ts"
+  },
+  "dependencies": {
+    "tsx": "^4.23.15",
+    "viem": "^2.58.10"
+  }
+}
