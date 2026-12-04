@@ -7,3 +7,8 @@ cache/
 broadcast/
 .next/
 .DS_Store
+dist/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+.vercel/
