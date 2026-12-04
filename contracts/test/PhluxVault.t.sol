@@ -259,6 +259,52 @@ contract PhluxVaultTest is Test {
         vault.bridgeCash(address(b), "", 1);
     }
 
+    // ------------------------------------------------------------ ownerExecute
+
+    function _ownerBuy(address caller, address target, address tokenOut, uint256 amountIn, uint256 minOut)
+        internal
+        returns (uint256)
+    {
+        bytes memory data = abi.encodeCall(MockRouter.swap, (address(usdc), tokenOut, amountIn));
+        vm.prank(caller);
+        return vault.ownerExecute(target, target, data, address(usdc), amountIn, tokenOut, minOut);
+    }
+
+    function test_ownerExecute_overCapWhilePaused_notCounted() public {
+        vm.prank(owner);
+        vault.pause();
+        uint256 out = _ownerBuy(owner, address(router), address(stock), 3 * DAILY_CAP, 0);
+        assertEq(out, 3 * DAILY_CAP * 1e12);
+        assertEq(vault.spentUsdcByDay(vault.currentDay()), 0);
+        assertEq(usdc.allowance(address(vault), address(router)), 0);
+
+        vm.prank(owner);
+        vault.unpause();
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.TradeCapExceeded.selector, MAX_TRADE + 1, MAX_TRADE));
+        _buy(MAX_TRADE + 1, 0); // agent is still capped
+    }
+
+    function test_ownerExecute_onlyOwner() public {
+        vm.expectRevert(PhluxVault.NotOwner.selector);
+        _ownerBuy(agent, address(router), address(stock), 1, 0);
+        vm.expectRevert(PhluxVault.NotOwner.selector);
+        _ownerBuy(makeAddr("rando"), address(router), address(stock), 1, 0);
+    }
+
+    function test_ownerExecute_enforcesAllowlistsAndMinOut() public {
+        MockRouter other = new MockRouter(1e30);
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.TargetNotAllowed.selector, address(other)));
+        _ownerBuy(owner, address(other), address(stock), 1, 0);
+
+        MockERC20 junk = new MockERC20("Junk", "J", 18);
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.TokenNotAllowed.selector, address(junk)));
+        _ownerBuy(owner, address(router), address(junk), 1, 0);
+
+        router.setShortPct(5);
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.InsufficientOutput.selector, 95e18, 99e18));
+        _ownerBuy(owner, address(router), address(stock), 100 * USDC, 99e18);
+    }
+
     // ------------------------------------------------------------ withdraw + admin
 
     function test_withdraw_paysOwnerEvenWhenPaused() public {
