@@ -10,7 +10,7 @@ export const solana: ChainConfig = {
   rpcUrls: ['https://api.mainnet-beta.solana.com'],
   explorerUrl: 'https://solscan.io',
   nativeSymbol: 'SOL',
-  usdc: undefined, // TODO(WP-03): verified address
+  cash: undefined, // not needed: Solana is read-only in v1
   cashRail: 'none',
   tradeable: false,
 };
