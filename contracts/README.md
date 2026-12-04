@@ -20,6 +20,7 @@ Run `git submodule update --init --recursive` after cloning.
 | `constructor()` | factory | Stores `factory = msg.sender`. No args, so the init code is the same on every chain (CREATE2 same-address, WP-08). |
 | `initialize(owner, agent, policy, targets[], tokens[], usdc, permit2)` | factory, once | Sets roles, caps and the chain-specific allowlists. |
 | `execute(target, spender, data, tokenIn, amountIn, tokenOut, minOut)` | agent | Swap through an allowlisted target. `nonReentrant`, `whenNotPaused`. |
+| `ownerExecute(target, spender, data, tokenIn, amountIn, tokenOut, minOut)` | owner | Owner override for over-limit trades: same checks as `execute` **without** the USDC caps, not counted in the agent's daily bucket. Works while paused. Emits `OwnerExecuted`. |
 | `bridgeCash(target, data, amount)` | agent | Send USDC through an allowlisted bridge, within `dailyBridgeCapUsdc`. `nonReentrant`, `whenNotPaused`. |
 | `withdraw(token, amount)` | owner | Always pays `owner`. Works while paused. |
 | `setPolicy(policy)` / `setAgent(agent)` | owner | `setAgent(address(0))` revokes the agent. |
@@ -27,7 +28,9 @@ Run `git submodule update --init --recursive` after cloning.
 | `pause()` / `unpause()` | owner | Kill switch for all agent actions. |
 | `currentDay()` | view | UTC day index used for cap accounting. |
 
-`Policy { maxTradeUsdc; dailyCapUsdc; dailyBridgeCapUsdc }` is in USDC base units (6 decimals).
+`Policy { maxTradeUsdc; dailyCapUsdc; dailyBridgeCapUsdc }` is in base units of the chain's **cash token**.
+The `usdc` param of `initialize` is just "the cash token": USDC on most chains, but **USDG on Robinhood
+Chain**. Set the caps in that token's decimals.
 
 ### `execute` checks, in order
 1. Caller is the agent; vault not paused; no reentrancy.
@@ -51,6 +54,8 @@ Run `git submodule update --init --recursive` after cloning.
   The owner can `pause()` or `setAgent(address(0))` at any time; `withdraw` keeps working while paused.
 - **Daily caps use a fixed UTC day bucket** (`block.timestamp / 1 days`), not a sliding 24h window. This is
   cheaper and simpler, but up to 2x a cap can be spent across a day boundary. Size caps with that in mind.
+- **Owner override.** `ownerExecute` skips the caps (the owner is approving the trade) but keeps the allowlists,
+  approval reset and `minOut`. It is not blocked by `pause()`, which only stops the agent.
 - **Caps only apply when `tokenIn == usdc`.** Selling a stock token back to USDC is not capped (it is bounded by
   the allowlists and `minOut`).
 - **Spender must be an allowlisted target (or Permit2)** so an approval can never be granted to an arbitrary address.
