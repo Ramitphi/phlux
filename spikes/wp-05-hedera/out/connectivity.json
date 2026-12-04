@@ -1,0 +1,58 @@
+{
+  "checkedAt": "2026-12-04T14:12:12.334Z",
+  "node": "v22.23.5",
+  "egress": "via HTTPS_PROXY (CONNECT proxy)",
+  "note": "Hedera consensus nodes speak gRPC on ports 50211/50212. An HTTPS-only CONNECT proxy cannot carry that, so a gRPC failure here says nothing about a normal agent host.",
+  "testnet": {
+    "grpcAccountBalanceQuery": {
+      "ok": false,
+      "ms": 576,
+      "error": "Error: max attempts of 3 was reached for request with last error being: GrpcServiceError: gRPC service failed with: Status: INTERNAL, Code: 13: Received RST_STREAM with code 2 triggered by internal client error: Protocol error"
+    },
+    "jsonRpcRelay": {
+      "ok": true,
+      "ms": 169,
+      "value": {
+        "url": "https://testnet.hashio.io/api",
+        "chainId": 296,
+        "blockNumber": 43923095
+      }
+    },
+    "mirrorNode": {
+      "ok": true,
+      "ms": 4592,
+      "value": {
+        "url": "https://testnet.mirrornode.hedera.com/api/v1",
+        "balanceTinybar": 3214391274688690,
+        "latestBlock": 43923095,
+        "latestBlockTs": "1796393531.253290104"
+      }
+    }
+  },
+  "mainnet": {
+    "grpcAccountBalanceQuery": {
+      "ok": false,
+      "ms": 562,
+      "error": "Error: max attempts of 3 was reached for request with last error being: GrpcServiceError: gRPC service failed with: Status: INTERNAL, Code: 13: Received RST_STREAM with code 2 triggered by internal client error: Protocol error"
+    },
+    "jsonRpcRelay": {
+      "ok": true,
+      "ms": 173,
+      "value": {
+        "url": "https://mainnet.hashio.io/api",
+        "chainId": 295,
+        "blockNumber": 103120270
+      }
+    },
+    "mirrorNode": {
+      "ok": true,
+      "ms": 5889,
+      "value": {
+        "url": "https://mainnet-public.mirrornode.hedera.com/api/v1",
+        "balanceTinybar": 342408813807854,
+        "latestBlock": 103120270,
+        "latestBlockTs": "1796393532.975534475"
+      }
+    }
+  }
+}
