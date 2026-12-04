@@ -32,11 +32,25 @@ contract HoldabilityTest is Test {
     }
 
     function _try(address prankAs, address target, bytes memory data) internal returns (Step memory s) {
+        return _try(prankAs, target, data, address(0), 0);
+    }
+
+    /// @dev If `receiver` is set, the step only passes if receiver's balance rose by exactly `amt`
+    ///      (guards against false PASSes, e.g. calling an address whose code the local EVM can't run).
+    function _try(address prankAs, address target, bytes memory data, address receiver, uint256 amt)
+        internal
+        returns (Step memory s)
+    {
+        uint256 before = receiver == address(0) ? 0 : token.balanceOf(receiver);
         if (prankAs != address(0)) vm.prank(prankAs);
         (bool ok, bytes memory ret) = target.call(data);
         // Some tokens return false instead of reverting.
         if (ok && ret.length == 32 && abi.decode(ret, (uint256)) == 0) ok = false;
-        s = Step(ok, ok ? bytes("") : ret);
+        if (ok && receiver != address(0) && token.balanceOf(receiver) != before + amt) {
+            ok = false;
+            ret = bytes("no balance change");
+        }
+        s = Step({ok: ok, err: ok ? bytes("") : ret});
     }
 
     function _record(string memory key, Step memory s) internal {
@@ -62,8 +76,14 @@ contract HoldabilityTest is Test {
         Step memory b;
         bool usedDeal;
         if (funded) {
-            a = _try(whale, address(token), abi.encodeCall(IERC20Min.transfer, (eoa, amount / 4)));
-            b = _try(whale, address(token), abi.encodeCall(IERC20Min.transfer, (address(holder), amount)));
+            a = _try(whale, address(token), abi.encodeCall(IERC20Min.transfer, (eoa, amount / 4)), eoa, amount / 4);
+            b = _try(
+                whale,
+                address(token),
+                abi.encodeCall(IERC20Min.transfer, (address(holder), amount)),
+                address(holder),
+                amount
+            );
         }
         if (!b.ok) {
             // Fallback so (c)/(d) can still be tested: put a balance into the contract by storage write.
@@ -75,15 +95,35 @@ contract HoldabilityTest is Test {
         vm.serializeBool(json, "funded_contract_via_deal", usedDeal);
 
         // (c) contract -> fresh EOA
-        Step memory c = _try(address(0), address(holder), abi.encodeCall(Holder.send, (address(token), eoa2, amount / 4)));
+        Step memory c = _try(
+            address(0),
+            address(holder),
+            abi.encodeCall(Holder.send, (address(token), eoa2, amount / 4)),
+            eoa2,
+            amount / 4
+        );
         _record("c_contract_to_freshEOA", c);
 
         // (d) contract approves a third contract that calls transferFrom (router / Permit2 pattern)
-        Step memory d0 = _try(address(0), address(holder), abi.encodeCall(Holder.approve, (address(token), address(puller), amount)));
+        Step memory d0 = _try(
+            address(0), address(holder), abi.encodeCall(Holder.approve, (address(token), address(puller), amount))
+        );
         _record("d0_contract_approve", d0);
-        Step memory d1 = _try(address(0), address(puller), abi.encodeCall(Puller.pull, (address(token), address(holder), address(puller), amount / 4)));
+        Step memory d1 = _try(
+            address(0),
+            address(puller),
+            abi.encodeCall(Puller.pull, (address(token), address(holder), address(puller), amount / 4)),
+            address(puller),
+            amount / 4
+        );
         _record("d1_transferFrom_contract_to_spender", d1);
-        Step memory d2 = _try(address(0), address(puller), abi.encodeCall(Puller.pull, (address(token), address(holder), eoa3, amount / 4)));
+        Step memory d2 = _try(
+            address(0),
+            address(puller),
+            abi.encodeCall(Puller.pull, (address(token), address(holder), eoa3, amount / 4)),
+            eoa3,
+            amount / 4
+        );
         _record("d2_transferFrom_contract_to_thirdEOA", d2);
 
         vm.serializeAddress(json, "token", address(token));
