@@ -20,14 +20,13 @@
         },
         {
             "scheme": "exact",
-            "network": "eip155:84532",
-            "amount": "5000",
-            "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-            "payTo": "0x000000000000000000000000000000000000dEaD",
+            "network": "hedera:testnet",
+            "amount": "2000000",
+            "asset": "0.0.0",
+            "payTo": "0.0.1001",
             "maxTimeoutSeconds": 300,
             "extra": {
-                "name": "USDC",
-                "version": "2"
+                "feePayer": "0.0.7162784"
             }
         }
     ]

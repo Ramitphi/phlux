@@ -1,4 +1,4 @@
-// Proves: unpaid -> HTTP 402 with a valid PaymentRequired (both rails), agent card served,
+// Proves: unpaid -> HTTP 402 with a valid PaymentRequired built from the option config, agent card served,
 // and payer == owner gating on /v1/intents. Facilitators are stubbed with the real /supported
 // responses recorded in out/facilitators.json, so the test is offline and deterministic.
 import { describe, it, expect } from "vitest";
@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { PaymentPayload, PaymentRequirements, SupportedResponse } from "@x402/core/types";
 import { createApp, payerIsOwner, type Owners } from "../src/server.js";
-import { RAILS } from "../src/config.js";
+import { PAYMENT_OPTIONS, activeOptions, type PaymentOption } from "../src/config.js";
 
 const recorded = JSON.parse(readFileSync(new URL("../out/facilitators.json", import.meta.url), "utf8"));
 const supportedOf = (url: string): SupportedResponse => recorded.results.find((r: { url: string }) => r.url === url).supported;
@@ -18,12 +18,13 @@ const stub = (url: string, payer: string): FacilitatorClient => ({
   settle: async (_p: PaymentPayload, req: PaymentRequirements) => ({ success: true, payer, transaction: "0xstub", network: req.network }),
 });
 
-const rails = RAILS.testnet;
+const v1 = activeOptions("testnet");
 const OWNER = "0.0.4242";
 const owners: Owners = new Map([["alice.phluxtrade.eth", { hedera: OWNER }]]);
 
-async function start(payer: string) {
-  const app = createApp({ rails, owners, facilitators: rails.map(r => stub(r.facilitatorUrl, payer)) });
+async function start(payer: string, options: PaymentOption[] = v1) {
+  const urls = [...new Set(options.map(o => o.facilitatorUrl))];
+  const app = createApp({ options, owners, facilitators: urls.map(u => stub(u, payer)) });
   const srv = app.listen(0);
   await new Promise(r => srv.once("listening", r));
   return { base: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, close: () => srv.close() };
@@ -32,33 +33,45 @@ async function start(payer: string) {
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
 
 describe("Phlux x402 spike server", () => {
-  it("returns 402 with PaymentRequired offering Hedera + Base", async () => {
-    const s = await start(OWNER);
-    const res = await fetch(`${s.base}/v1/quote?asset=GOOGL&side=buy&notionalUsd=100`);
+  const paymentRequired = async (base: string) => {
+    const res = await fetch(`${base}/v1/quote?asset=GOOGL&side=buy&notionalUsd=100`);
     expect(res.status).toBe(402);
-    const header = res.headers.get("payment-required");
-    expect(header).toBeTruthy();
-    const pr = JSON.parse(Buffer.from(header!, "base64").toString());
+    const pr = JSON.parse(Buffer.from(res.headers.get("payment-required")!, "base64").toString());
     expect(pr.x402Version).toBe(2);
-    const byNet = Object.fromEntries(pr.accepts.map((a: PaymentRequirements) => [a.network, a]));
-    expect(byNet["hedera:testnet"]).toMatchObject({ scheme: "exact", asset: "0.0.429274", amount: "5000", payTo: rails[0].payTo });
-    expect(byNet["hedera:testnet"].extra.feePayer).toMatch(/^0\.0\.\d+$/);
-    expect(byNet["eip155:84532"]).toMatchObject({ scheme: "exact", amount: "5000", payTo: rails[1].payTo });
+    return pr.accepts as PaymentRequirements[];
+  };
+
+  it("v1: 402 offers only Hedera USDC + HBAR, from the option config", async () => {
+    const s = await start(OWNER);
+    const accepts = await paymentRequired(s.base);
     s.close();
+    expect(accepts.map(a => a.network)).toEqual(["hedera:testnet", "hedera:testnet"]);
+    const [usdc, hbar] = accepts;
+    expect(usdc).toMatchObject({ scheme: "exact", asset: "0.0.429274", amount: "5000", payTo: v1[0].payTo });
+    expect(usdc.extra.feePayer).toMatch(/^0\.0\.\d+$/);
+    expect(hbar).toMatchObject({ scheme: "exact", asset: "0.0.0", amount: "2000000" }); // $0.005 / $0.25 = 0.02 HBAR
+  });
+
+  it("adding Base USDC is config-only", async () => {
+    const withBase = [...v1, { ...PAYMENT_OPTIONS.find(o => o.id === "base-sepolia-usdc")!, enabled: true }];
+    const s = await start(OWNER, withBase);
+    const accepts = await paymentRequired(s.base);
+    s.close();
+    expect(accepts.find(a => a.network === "eip155:84532")).toMatchObject({ amount: "5000", asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e" });
   });
 
   it("serves the A2A agent card for free", async () => {
     const s = await start(OWNER);
     const card = await (await fetch(`${s.base}/.well-known/agent.json`)).json();
     expect(card.skills.map((k: { id: string }) => k.id)).toEqual(["quote", "onboard", "intent"]);
-    expect(card["x-x402"].pricing["GET /v1/quote"]).toBe("$0.005");
+    expect(card["x-x402"].pricingUsd["GET /v1/quote"]).toBe(0.005);
     s.close();
   });
 
   async function payIntent(payer: string) {
     const s = await start(payer);
     const pr = JSON.parse(Buffer.from((await fetch(`${s.base}/v1/intents`, { method: "POST" })).headers.get("payment-required")!, "base64").toString());
-    const accepted = pr.accepts.find((a: PaymentRequirements) => a.network === "hedera:testnet");
+    const accepted = pr.accepts.find((a: PaymentRequirements) => a.asset === "0.0.429274");
     const payload = { x402Version: 2, accepted, resource: pr.resource, payload: { transaction: "stub" } };
     const res = await fetch(`${s.base}/v1/intents`, {
       method: "POST",

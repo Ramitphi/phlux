@@ -6,20 +6,21 @@ import { paymentMiddleware, x402ResourceServer, type ExpressAdapter } from "@x40
 import { HTTPFacilitatorClient, type FacilitatorClient, type HTTPTransportContext, type RoutesConfig } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { ExactEvmScheme } from "@x402/evm/exact/server";
-import { PRICES, RAILS, mode, type PayRail } from "./config.js";
+import { PRICES_USD, activeOptions, mode, priceFor, type PaymentOption } from "./config.js";
 
 // Stand-in for the vault registry (WP-20 ENS + factory). ens -> owner address per rail family.
 export type Owners = Map<string, { hedera?: string; evm?: string }>;
 
 export interface AppOptions {
-  rails?: PayRail[];
+  options?: PaymentOption[];
   facilitators?: FacilitatorClient[];
   owners?: Owners;
   baseUrl?: string;
 }
 
-const accepts = (rails: PayRail[], price: string) =>
-  rails.map(r => ({ scheme: "exact", network: r.network, payTo: r.payTo, price }));
+// The 402 `accepts` list is derived from the payment-option config: one entry per enabled option.
+export const accepts = (options: PaymentOption[], usd: number) =>
+  options.map(o => ({ scheme: "exact", network: o.network, payTo: o.payTo, price: priceFor(o, usd) }));
 
 /** Same owner check for both rails: Hedera ids compare exactly, EVM addresses case-insensitively. */
 export function payerIsOwner(payer: string | undefined, owner: { hedera?: string; evm?: string } | undefined): boolean {
@@ -28,7 +29,7 @@ export function payerIsOwner(payer: string | undefined, owner: { hedera?: string
   return owner.hedera === payer;
 }
 
-export function agentCard(baseUrl: string, rails: PayRail[]) {
+export function agentCard(baseUrl: string, options: PaymentOption[]) {
   return {
     protocolVersion: "0.3.0",
     name: "Phlux",
@@ -46,21 +47,22 @@ export function agentCard(baseUrl: string, rails: PayRail[]) {
       { id: "intent", name: "Intent", description: "POST /v1/intents → decide and execute from the caller's own vault; x402 payer must be the vault owner", tags: ["x402", "paid"] },
     ],
     "x-x402": {
-      pricing: { "GET /v1/quote": PRICES.quote, "POST /v1/intents": PRICES.intentFee },
-      networks: rails.map(r => ({ network: r.network, facilitator: r.facilitatorUrl, payTo: r.payTo })),
+      pricingUsd: { "GET /v1/quote": PRICES_USD.quote, "POST /v1/intents": PRICES_USD.intentFee },
+      accepts: options.map(o => ({ network: o.network, token: o.token, facilitator: o.facilitatorUrl, payTo: o.payTo })),
     },
   };
 }
 
 export function createApp(opts: AppOptions = {}) {
-  const rails = opts.rails ?? RAILS[mode()];
+  const options = opts.options ?? activeOptions();
   const owners: Owners = opts.owners ?? new Map();
   const baseUrl = opts.baseUrl ?? "http://localhost:4021";
-  const facilitators = opts.facilitators ?? rails.map(r => new HTTPFacilitatorClient({ url: r.facilitatorUrl }));
+  const urls = [...new Set(options.map(o => o.facilitatorUrl))];
+  const facilitators = opts.facilitators ?? urls.map(url => new HTTPFacilitatorClient({ url }));
 
   const server = new x402ResourceServer(facilitators);
-  for (const r of rails) {
-    server.register(r.network, r.network.startsWith("hedera:") ? new ExactHederaScheme() : new ExactEvmScheme());
+  for (const network of new Set(options.map(o => o.network))) {
+    server.register(network, network.startsWith("hedera:") ? new ExactHederaScheme() : new ExactEvmScheme());
   }
 
   // Payer = owner auth. The facilitator's /verify returns `payer` (Hedera: the debited 0.0.x
@@ -80,13 +82,13 @@ export function createApp(opts: AppOptions = {}) {
   });
 
   const routes: RoutesConfig = {
-    "GET /v1/quote": { accepts: accepts(rails, PRICES.quote), description: "Ranked venues for a tokenized-stock order", mimeType: "application/json" },
-    "POST /v1/intents": { accepts: accepts(rails, PRICES.intentFee), description: "Execute a trade from the payer's own vault", mimeType: "application/json" },
+    "GET /v1/quote": { accepts: accepts(options, PRICES_USD.quote), description: "Ranked venues for a tokenized-stock order", mimeType: "application/json" },
+    "POST /v1/intents": { accepts: accepts(options, PRICES_USD.intentFee), description: "Execute a trade from the payer's own vault", mimeType: "application/json" },
   };
 
   const app = express();
   app.use(express.json());
-  app.get("/.well-known/agent.json", (_req, res) => { res.json(agentCard(baseUrl, rails)); });
+  app.get("/.well-known/agent.json", (_req, res) => { res.json(agentCard(baseUrl, options)); });
   app.use(paymentMiddleware(routes, server));
 
   app.get("/v1/quote", (req, res) => {

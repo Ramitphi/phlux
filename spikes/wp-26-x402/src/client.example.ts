@@ -35,7 +35,7 @@ export function payingFetch(env: { HEDERA_ACCOUNT_ID?: string; HEDERA_PRIVATE_KE
     client.register("hedera:testnet", new ExactHederaScheme(signer));
   }
   if (env.EVM_PRIVATE_KEY) {
-    // Payer signs an EIP-3009 transferWithAuthorization; the facilitator submits it and pays gas.
+    // Roadmap (v1 is Hedera-only): payer signs an EIP-3009 transferWithAuthorization; the facilitator submits it and pays gas.
     const account = privateKeyToAccount(env.EVM_PRIVATE_KEY);
     const publicClient = createPublicClient({ chain: baseSepolia, transport: http() });
     client.register("eip155:84532", new ExactEvmScheme(toClientEvmSigner(account, publicClient)));
