@@ -34,7 +34,7 @@ contract PhluxVault is ReentrancyGuard {
     bool public paused;
     bool public initialized;
 
-    /// @notice USDC on this chain (cap accounting is done in USDC units).
+    /// @notice The cash token on this chain, used for cap accounting (USDC; USDG on Robinhood Chain).
     address public usdc;
     /// @notice Uniswap Permit2 on this chain (address(0) if unsupported).
     address public permit2;
@@ -50,6 +50,9 @@ contract PhluxVault is ReentrancyGuard {
 
     event Initialized(address indexed owner, address indexed agent, address usdc, address permit2);
     event Executed(
+        address indexed target, address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut
+    );
+    event OwnerExecuted(
         address indexed target, address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut
     );
     event Bridged(address indexed target, uint256 amount);
@@ -102,7 +105,7 @@ contract PhluxVault is ReentrancyGuard {
     /// @param policy_ Initial USDC caps.
     /// @param targets Allowlisted call targets (DEX routers, bridges) for this chain.
     /// @param tokens Allowlisted tokens (USDC + stock tokens) for this chain.
-    /// @param usdc_ USDC on this chain.
+    /// @param usdc_ Cash token on this chain (USDC; USDG on Robinhood Chain).
     /// @param permit2_ Uniswap Permit2 on this chain, or address(0).
     function initialize(
         address owner_,
@@ -159,31 +162,8 @@ contract PhluxVault is ReentrancyGuard {
         address tokenOut,
         uint256 minOut
     ) external onlyAgent nonReentrant whenNotPaused returns (uint256 amountOut) {
-        if (!allowedTarget[target]) revert TargetNotAllowed(target);
-        if (spender == address(0) || (spender != permit2 && !allowedTarget[spender])) {
-            revert SpenderNotAllowed(spender);
-        }
-        if (!allowedToken[tokenIn]) revert TokenNotAllowed(tokenIn);
-        if (!allowedToken[tokenOut]) revert TokenNotAllowed(tokenOut);
-        if (tokenIn == tokenOut) revert SameToken();
-
         if (tokenIn == usdc) _spendUsdc(amountIn);
-
-        uint256 balanceBefore = IERC20(tokenOut).balanceOf(address(this));
-        bool viaPermit2 = spender == permit2;
-        IERC20(tokenIn).forceApprove(spender, amountIn);
-        if (viaPermit2) {
-            IPermit2(spender).approve(tokenIn, target, SafeCast.toUint160(amountIn), uint48(block.timestamp));
-        }
-
-        _call(target, data);
-
-        if (viaPermit2) IPermit2(spender).approve(tokenIn, target, 0, uint48(block.timestamp));
-        IERC20(tokenIn).forceApprove(spender, 0);
-
-        amountOut = IERC20(tokenOut).balanceOf(address(this)) - balanceBefore;
-        if (amountOut < minOut) revert InsufficientOutput(amountOut, minOut);
-
+        amountOut = _swap(target, spender, data, tokenIn, amountIn, tokenOut, minOut);
         emit Executed(target, tokenIn, tokenOut, amountIn, amountOut);
     }
 
@@ -214,6 +194,23 @@ contract PhluxVault is ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ owner
+
+    /// @notice Owner override: same swap as `execute` but without the per-trade and daily caps, and not
+    ///         counted toward the agent's daily bucket. Used when the user approves an over-limit trade.
+    /// @dev Allowlists, Permit2 handling, approval reset and `minOut` are still enforced. Works while
+    ///      paused: pausing stops the agent, not the owner. Parameters as in `execute`.
+    function ownerExecute(
+        address target,
+        address spender,
+        bytes calldata data,
+        address tokenIn,
+        uint256 amountIn,
+        address tokenOut,
+        uint256 minOut
+    ) external onlyOwner nonReentrant returns (uint256 amountOut) {
+        amountOut = _swap(target, spender, data, tokenIn, amountIn, tokenOut, minOut);
+        emit OwnerExecuted(target, tokenIn, tokenOut, amountIn, amountOut);
+    }
 
     /// @notice Send `amount` of `token` to the owner. Works while paused.
     function withdraw(address token, uint256 amount) external onlyOwner nonReentrant {
@@ -265,6 +262,39 @@ contract PhluxVault is ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ internal
+
+    function _swap(
+        address target,
+        address spender,
+        bytes calldata data,
+        address tokenIn,
+        uint256 amountIn,
+        address tokenOut,
+        uint256 minOut
+    ) internal returns (uint256 amountOut) {
+        if (!allowedTarget[target]) revert TargetNotAllowed(target);
+        if (spender == address(0) || (spender != permit2 && !allowedTarget[spender])) {
+            revert SpenderNotAllowed(spender);
+        }
+        if (!allowedToken[tokenIn]) revert TokenNotAllowed(tokenIn);
+        if (!allowedToken[tokenOut]) revert TokenNotAllowed(tokenOut);
+        if (tokenIn == tokenOut) revert SameToken();
+
+        uint256 balanceBefore = IERC20(tokenOut).balanceOf(address(this));
+        bool viaPermit2 = spender == permit2;
+        IERC20(tokenIn).forceApprove(spender, amountIn);
+        if (viaPermit2) {
+            IPermit2(spender).approve(tokenIn, target, SafeCast.toUint160(amountIn), uint48(block.timestamp));
+        }
+
+        _call(target, data);
+
+        if (viaPermit2) IPermit2(spender).approve(tokenIn, target, 0, uint48(block.timestamp));
+        IERC20(tokenIn).forceApprove(spender, 0);
+
+        amountOut = IERC20(tokenOut).balanceOf(address(this)) - balanceBefore;
+        if (amountOut < minOut) revert InsufficientOutput(amountOut, minOut);
+    }
 
     function _spendUsdc(uint256 amount) internal {
         Policy memory p = policy;
