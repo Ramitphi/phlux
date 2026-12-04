@@ -3,7 +3,7 @@ import { CHAIN_KEYS, CHAINS, rpcUrlsFor } from '../src';
 
 describe('chain registry', () => {
   it('has one config per ChainKey, keyed consistently', () => {
-    expect(CHAIN_KEYS.sort()).toEqual(['base', 'bnb', 'ethereum', 'hedera', 'robinhood', 'solana']);
+    expect(CHAIN_KEYS.sort()).toEqual(['base', 'ethereum', 'hedera', 'robinhood', 'solana']);
     for (const key of CHAIN_KEYS) expect(CHAINS[key].key).toBe(key);
   });
 
@@ -16,11 +16,18 @@ describe('chain registry', () => {
 
   it('has the expected chain ids', () => {
     expect(CHAINS.ethereum.chainId).toBe(1);
-    expect(CHAINS.bnb.chainId).toBe(56);
     expect(CHAINS.base.chainId).toBe(8453);
     expect(CHAINS.robinhood.chainId).toBe(4663);
     expect(CHAINS.hedera.chainId).toBe(295);
     expect(CHAINS.solana.chainId).toBeNull();
+  });
+
+  it('every tradeable chain has a cash token on that chain', () => {
+    for (const k of CHAIN_KEYS.filter((c) => CHAINS[c].tradeable)) {
+      expect(CHAINS[k].cash?.chain).toBe(k);
+    }
+    expect(CHAINS.robinhood.cash?.symbol).toBe('USDG');
+    expect(CHAINS.hedera.cash?.address).toBe('0.0.456858');
   });
 
   it('only Solana is read-only', () => {
