@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import { loadApiRoutes, loadReferenceSources, loadVenues } from './registry';
 
 export interface AppOptions {
@@ -15,6 +16,15 @@ export async function createApp(opts: AppOptions = {}): Promise<Hono> {
   ]);
 
   const app = new Hono();
+  // Browsers call the agent directly (web app, other origins); also answers OPTIONS preflights.
+  app.use(
+    '*',
+    cors({
+      origin: '*',
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      exposeHeaders: ['payment-required', 'x-phlux-would-charge-usd', 'x-phlux-fee-usd'],
+    }),
+  );
   app.get('/health', (c) =>
     c.json({
       ok: true,
