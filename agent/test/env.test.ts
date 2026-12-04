@@ -6,7 +6,8 @@ describe('loadEnv', () => {
     const env = loadEnv({});
     expect(env.PORT).toBe(8787);
     expect(env.HEDERA_NETWORK).toBe('testnet');
-    expect(env.GEMINI_API_KEY).toBe(PROXY_PLACEHOLDER);
+    expect(env.OPENAI_API_KEY).toBe(PROXY_PLACEHOLDER);
+    expect(env.OPENAI_MODEL).toBe('gpt-5.5');
     expect(env.UNISWAP_API_KEY).toBe(PROXY_PLACEHOLDER);
     expect(env.PYTH_API_KEY).toBeUndefined();
   });

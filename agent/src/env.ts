@@ -2,7 +2,7 @@
 // modules check for what they need and report themselves unavailable otherwise.
 import { z } from 'zod';
 
-/** Uniswap and Gemini keys are injected by the network proxy; any placeholder works in dev. */
+/** Uniswap and OpenAI keys are injected by the network proxy; any placeholder works in dev. */
 export const PROXY_PLACEHOLDER = 'proxy-injected';
 
 const hex32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'expected 0x-prefixed 32-byte hex');
@@ -12,7 +12,11 @@ const url = z.url();
 export const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8787),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).default('info'),
-  GEMINI_API_KEY: z.string().min(1).default(PROXY_PLACEHOLDER),
+  OPENAI_API_KEY: z.string().min(1).default(PROXY_PLACEHOLDER),
+  /** Planner model (WP-16). `gpt-5.4-mini` is the cheap/fast option. */
+  OPENAI_MODEL: z.string().min(1).default('gpt-5.5'),
+  /** Price of `POST /v1/ask` in USD. */
+  X402_ASK_PRICE_USD: z.coerce.number().positive().default(0.02),
   UNISWAP_API_KEY: z.string().min(1).default(PROXY_PLACEHOLDER),
   /** Pyth Hermes key: not issued yet. Absent => Pyth reference source is unavailable. */
   PYTH_API_KEY: z.string().min(1).optional(),
