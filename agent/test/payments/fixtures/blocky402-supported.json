@@ -1,0 +1,56 @@
+{
+  "source": "spikes/wp-26-x402/out/facilitators.json (branch claude/wp-26-x402)",
+  "probedAt": "2026-12-04T14:44:03.471Z",
+  "supported": {
+    "https://api.blocky402.com": {
+      "kinds": [
+        {
+          "x402Version": 2,
+          "scheme": "exact",
+          "network": "hedera:mainnet",
+          "extra": {
+            "feePayer": "0.0.10571514"
+          }
+        }
+      ],
+      "extensions": ["bazaar"],
+      "signers": {
+        "hedera:*": ["0.0.10571514"]
+      }
+    },
+    "https://api.testnet.blocky402.com": {
+      "kinds": [
+        {
+          "x402Version": 2,
+          "scheme": "exact",
+          "network": "eip155:80002"
+        },
+        {
+          "x402Version": 2,
+          "scheme": "exact",
+          "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+          "extra": {
+            "feePayer": "7B6Q2MvcJvNcy1A13wHmAzmmdo3L8DVriaXML7bvkojm",
+            "transactionVersions": [0]
+          }
+        },
+        {
+          "x402Version": 2,
+          "scheme": "exact",
+          "network": "hedera:testnet",
+          "extra": {
+            "feePayer": "0.0.7162784",
+            "assetTransferMethods": ["cryptoTransfer", "transferExecutor"],
+            "executors": ["0.0.11141171", "0.0.11223704", "0.0.11426068", "0.0.11712913"]
+          }
+        }
+      ],
+      "extensions": ["bazaar"],
+      "signers": {
+        "eip155:*": ["0xDCF7D72C2eE049DE4269ac6AAf925F33efdA18de"],
+        "solana:*": ["7B6Q2MvcJvNcy1A13wHmAzmmdo3L8DVriaXML7bvkojm"],
+        "hedera:*": ["0.0.7162784"]
+      }
+    }
+  }
+}
