@@ -118,7 +118,7 @@ describe('uniswap venue', () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error('ECONNRESET'));
     const venue = createUniswapVenue({ fetch });
     await expect(venue.quote(buy)).rejects.toMatchObject({ kind: 'network' });
-    await expect(venue.quote({ ...buy, token: { ...GOOGLC, chain: 'bnb' } })).rejects.toMatchObject(
+    await expect(venue.quote({ ...buy, token: { ...GOOGLC, chain: 'hedera' } })).rejects.toMatchObject(
       { kind: 'unsupported' },
     );
     expect(fetch).toHaveBeenCalledTimes(1);
