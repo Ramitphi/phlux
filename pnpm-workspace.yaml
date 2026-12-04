@@ -1,0 +1,6 @@
+# Workspace members. `contracts/` (Foundry) and `spikes/` (throwaway scripts) are
+# deliberately NOT members. `agent/` and `web/` may not exist yet; pnpm skips them.
+packages:
+  - config
+  - agent
+  - web

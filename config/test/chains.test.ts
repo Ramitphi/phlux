@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { CHAIN_KEYS, CHAINS, rpcUrlsFor } from '../src';
+
+describe('chain registry', () => {
+  it('has one config per ChainKey, keyed consistently', () => {
+    expect(CHAIN_KEYS.sort()).toEqual(['base', 'bnb', 'ethereum', 'hedera', 'robinhood', 'solana']);
+    for (const key of CHAIN_KEYS) expect(CHAINS[key].key).toBe(key);
+  });
+
+  it('uses https RPC and explorer URLs', () => {
+    for (const c of Object.values(CHAINS)) {
+      expect(c.rpcUrls.length).toBeGreaterThan(0);
+      for (const u of [...c.rpcUrls, c.explorerUrl]) expect(u).toMatch(/^https:\/\//);
+    }
+  });
+
+  it('has the expected chain ids', () => {
+    expect(CHAINS.ethereum.chainId).toBe(1);
+    expect(CHAINS.bnb.chainId).toBe(56);
+    expect(CHAINS.base.chainId).toBe(8453);
+    expect(CHAINS.robinhood.chainId).toBe(4663);
+    expect(CHAINS.hedera.chainId).toBe(295);
+    expect(CHAINS.solana.chainId).toBeNull();
+  });
+
+  it('only Solana is read-only', () => {
+    expect(CHAIN_KEYS.filter((k) => !CHAINS[k].tradeable)).toEqual(['solana']);
+  });
+
+  it('rpcUrlsFor puts an env override first', () => {
+    expect(rpcUrlsFor('base')).toEqual(CHAINS.base.rpcUrls);
+    expect(rpcUrlsFor('base', { RPC_URL_BASE: 'https://my.rpc' })[0]).toBe('https://my.rpc');
+  });
+});
