@@ -25,13 +25,13 @@ This file is the **index**, maintained by the orchestrator session. Each work-pa
 | Bounty targets: Hedera Smartest DeFi, Uniswap, ENS (+ Bloxchain stretch) | AI proposed, **human accepted** | Bloxchain later dropped (see below) |
 | **Prizes (max 3):** Hedera Smartest DeFi Agent, ENS AI Agents with ENSv2, Build with Uniswap. Dropped: Hedera Most Profitable Agent, Bloxchain. Video 2–4 min, deadline Dec 6 17:00 UTC | **Human** | 2026-12-04 |
 | **BNB Chain dropped.** Trading: Ethereum, Base, Robinhood Chain (Uniswap) + Hedera (SODAX); Solana read-only | **Human**, after WP-03 findings | 2026-12-04 |
-| Cash token: USDC on Ethereum/Base, **USDG on Robinhood Chain** (no Circle USDC there), USDC/HBAR on Hedera | **Human**, after WP-28 research | 2026-12-04 |
+| Cash token: USDC on Ethereum/Base, **USDG on Robinhood Chain** (no Circle USDC there), USDC/HBAR on Hedera | **Human** | 2026-12-04 |
 | **LLM switched from Gemini to OpenAI**; model via `OPENAI_MODEL` (default gpt-5.5); deterministic parser as fallback | **Human** | WP-16 (#30) |
 | **Hedera mainnet** by default (`HEDERA_NETWORK`); agent account `0.0.10977024` (ECDSA) | **Human** | Matches the other mainnet venues |
-| ENS parent **`phluxtrade.eth`** via ENSv2 (`phlux.eth` taken); subnames `<handle>.phluxtrade.eth` via Durin on Base | **Human** registered the name; AI proposed Durin | WP-20 |
+| ENS parent **`phluxtrade.eth`** via ENSv2 (`phlux.eth` taken); subnames `<handle>.phluxtrade.eth` via Durin on Base | **Human** registered the name | WP-20 |
 | **x402-paid agent API** so any AI agent can use Phlux without the UI; v1 payments Hedera USDC + HBAR via Blocky402; options are a config list (Base/CDP later) | **Human** decided; AI researched x402 (WP-26) and built it (WP-27, WP-29, WP-16, WP-31) | The web UI is just another client |
 | Over-cap trades: the agent stays bound by vault caps and escalates; the owner can execute via `ownerExecute` | **Human** | WP-07c |
-| Reference prices: Chainlink primary (Base 24/7 GOOGL/NVDA/TSLA feeds), Pyth cross-check when a key exists; demo asset **GOOGL** | AI researched (WP-06), **human chose** | WP-13a |
+| Reference prices: Chainlink primary (Base 24/7 GOOGL/NVDA/TSLA feeds), Pyth cross-check when a key exists; demo asset **GOOGL** | **Human** (WP-06 spike as input) | WP-13a |
 | Hosting on **Vercel**: project `phlux` = web (root `web`); agent project = API (root `agent`, `agent/scripts/vercel-build.ts`) | **Human** | WP-24a |
 | Parallel worker sessions, one small PR per work package, per-PR provenance; merges with "Merge pull request" (no squash) to keep history | AI proposed, **human required** | |
 
