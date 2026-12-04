@@ -4,7 +4,7 @@ ETHGlobal requires builders to disclose how AI was used and to separate AI outpu
 
 This file is the **index**, maintained by the orchestrator session. Each work-package PR adds its own detailed log in [`docs/provenance/WP-XX.md`](./provenance/) so parallel PRs never conflict.
 
-**Tools used:** Claude Code (coding agent; research, docs, code), Gemini (the product's runtime agent LLM, not used for building).
+**Tools used:** Claude Code (coding agent; research, docs, code), OpenAI (the product's runtime agent LLM since WP-16, not used for building; Gemini was the original choice).
 
 ## Who decided what
 
@@ -14,15 +14,26 @@ This file is the **index**, maintained by the orchestrator session. Each work-pa
 | Keep USDC on every chain and rebalance in the background (no bridging at trade time) | AI proposed, **human accepted** | |
 | Per-user vault with the same address on every chain, instead of a pooled protocol vault or a solver float | AI recommended, **human accepted** | Pooled vault / solver float moved to roadmap |
 | Mainnet (not testnet) | **Human** | |
-| Gemini as the agent LLM | **Human** | |
+| Gemini as the agent LLM | **Human** | Later **switched to OpenAI by the human** (WP-16, 2026-12-04) |
 | Solo build | **Human** | |
 | Vault model: per-user vault on every chain for the MVP; shortfall filler from builder capital = stretch; full solver = roadmap | AI laid out options, **human chose** | Builder preferred the solver model long-term but chose per-user vaults to avoid fronting capital |
-| Trading chains: **Ethereum, BNB Chain, Base, Robinhood Chain** | **Human chose** (after AI research incl. Base and Robinhood Chain) | Subject to Day-1 checks |
+| Trading chains: **Ethereum, BNB Chain, Base, Robinhood Chain** | **Human chose** (after AI research incl. Base and Robinhood Chain) | BNB Chain later **dropped** (not viable, WP-03); see the 2026-12-04 rows below |
 | Hedera = agent home (HCS log, scheduler, treasury DeFi action) unless stock liquidity exists | **Human decided**; AI research confirmed no tradable Hedera stock AMM liquidity | |
 | Issuer-aware asset model (one stock, many issuer tokens) | AI proposed after finding Coinbase tokens on Base | |
 | Add **SODAX on Hedera** as a 5th trading venue; Uniswap stays the execution layer for the other 4 | **Human proposed**; AI researched mechanics (Hedera token issued 1:1 against Robinhood tokens, SDK + HTTP API) | Pending the WP-05 spike |
 | Orchestrator + sub-session workflow; one small PR per work package | **Human required**; AI wrote `CLAUDE.md` + `docs/WORKFLOW.md` | |
-| Bounty targets: Hedera Smartest DeFi, Uniswap, ENS (+ Bloxchain stretch) | AI proposed, **human accepted** | |
+| Bounty targets: Hedera Smartest DeFi, Uniswap, ENS (+ Bloxchain stretch) | AI proposed, **human accepted** | Bloxchain later dropped (see below) |
+| **Prizes (max 3):** Hedera Smartest DeFi Agent, ENS AI Agents with ENSv2, Build with Uniswap. Dropped: Hedera Most Profitable Agent, Bloxchain. Video 2–4 min, deadline Dec 6 17:00 UTC | **Human** | 2026-12-04 |
+| **BNB Chain dropped.** Trading: Ethereum, Base, Robinhood Chain (Uniswap) + Hedera (SODAX); Solana read-only | **Human**, after WP-03 findings | 2026-12-04 |
+| Cash token: USDC on Ethereum/Base, **USDG on Robinhood Chain** (no Circle USDC there), USDC/HBAR on Hedera | **Human**, after WP-28 research | 2026-12-04 |
+| **LLM switched from Gemini to OpenAI**; model via `OPENAI_MODEL` (default gpt-5.5); deterministic parser as fallback | **Human** | WP-16 (#30) |
+| **Hedera mainnet** by default (`HEDERA_NETWORK`); agent account `0.0.10977024` (ECDSA) | **Human** | Matches the other mainnet venues |
+| ENS parent **`phluxtrade.eth`** via ENSv2 (`phlux.eth` taken); subnames `<handle>.phluxtrade.eth` via Durin on Base | **Human** registered the name; AI proposed Durin | WP-20 |
+| **x402-paid agent API** so any AI agent can use Phlux without the UI; v1 payments Hedera USDC + HBAR via Blocky402; options are a config list (Base/CDP later) | **Human** decided; AI researched x402 (WP-26) and built it (WP-27, WP-29, WP-16, WP-31) | The web UI is just another client |
+| Over-cap trades: the agent stays bound by vault caps and escalates; the owner can execute via `ownerExecute` | **Human** | WP-07c |
+| Reference prices: Chainlink primary (Base 24/7 GOOGL/NVDA/TSLA feeds), Pyth cross-check when a key exists; demo asset **GOOGL** | AI researched (WP-06), **human chose** | WP-13a |
+| Hosting on **Vercel**: project `phlux` = web (root `web`); agent project = API (root `agent`, `agent/scripts/vercel-build.ts`) | **Human** | WP-24a |
+| Parallel worker sessions, one small PR per work package, per-PR provenance; merges with "Merge pull request" (no squash) to keep history | AI proposed, **human required** | |
 
 ## Session log
 
@@ -54,3 +65,10 @@ This file is the **index**, maintained by the orchestrator session. Each work-pa
 ### Session 1 (cont.): PR #3
 - Builder approved the orchestrated sub-session flow and asked for parallel execution with modular, conflict-free PRs that merge independently.
 - AI added the merge-without-conflicts rules to `CLAUDE.md` (folder ownership, per-PR provenance files, self-contained spikes) and requested the network hosts the sessions need; the builder approved them in two batches.
+
+### Session 1 (cont.): build waves 2–4 (2026-12-04)
+- The orchestrator started parallel worker sessions, one work package each. The builder merged with "Merge pull request" (no squash): WP-02 (#4), spikes WP-03 (#9), WP-04 (#10), WP-05 (#8), WP-06 (#7), WP-26 (#11), then WP-10 (#14), WP-11 (#22), WP-12 (#21), WP-13a (#18), WP-13b (#20), WP-14 (#16), WP-15 (#19), WP-27 (#23), WP-28 (#17 via #27), WP-24a (#24 via #28), WP-29 (#26) and WP-16 (#30). Per-PR details are in [`docs/provenance/`](./provenance/).
+- From the spike results the builder dropped BNB Chain, chose USDG as Robinhood Chain's cash token, and picked GOOGL as the demo asset.
+- The builder added the x402 agent API (any AI agent can pay per request on Hedera), switched the LLM to OpenAI, made Hedera mainnet the default, registered `phluxtrade.eth`, chose Vercel hosting, and narrowed the prizes to three.
+- First live result: a $50 GOOGL buy quoted across 5 venues against a Chainlink reference of ≈ $285.01. Robinhood Chain via Uniswap won at $285.70 all-in per share; Ethereum came last at $293.67 because gas dominates at $50. Decision: execute.
+- The orchestrator recorded these decisions in the plan docs (WP-01c). Open at the time of writing: WP-07 (#5, #6), WP-07c (#12), WP-08 (#13), WP-21 (#15), WP-20 ENS (#32), WP-31 orders (#33).
