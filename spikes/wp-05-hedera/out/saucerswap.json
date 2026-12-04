@@ -1,0 +1,70 @@
+{
+  "fetchedAt": "2026-12-04T14:11:30.644Z",
+  "contracts": {
+    "v2SwapRouter": "0.0.3949434",
+    "v2QuoterV2": "0.0.3949424",
+    "v1RouterV3": "0.0.3045981",
+    "whbarToken": "0.0.1456986",
+    "usdcToken": "0.0.456858",
+    "v2SwapRouterEvm": "0x00000000000000000000000000000000003c437a",
+    "v2QuoterV2Evm": "0x00000000000000000000000000000000003c4370",
+    "v1RouterV3Evm": "0x00000000000000000000000000000000002e7a5d"
+  },
+  "pool": {
+    "poolId": 9,
+    "contractId": "0.0.3964804",
+    "fee": 1500,
+    "liquidity": "363329790556594",
+    "tokenA": "USDC 0.0.456858",
+    "tokenB": "HBAR 0.0.1456986",
+    "amountA": "759709451162",
+    "amountB": "4269935334920343",
+    "hbarPriceUsd": 0.04831456
+  },
+  "path": {
+    "encoded": "0x0000000000000000000000000000000000163b5a0005dc000000000000000000000000000000000006f89a",
+    "note": "WHBAR -> fee 1500 (0.15%) -> USDC"
+  },
+  "quotes": [
+    {
+      "hbarIn": 10,
+      "v2QuoterViaHashio": {
+        "error": "[Request ID: 0799c547-b77d-45e6-b8e1-160b00b4b9e9] Error occurred during transaction simulation: contract 0x00000000000000000000000000000000003c4370 is blacklisted"
+      },
+      "v2QuoterViaMirror": {
+        "error": "Error: POST https://mainnet-public.mirrornode.hedera.com/api/v1/contracts/call -> 429 {\"_status\":{\"messages\":[{\"message\":\"Too Many Requests\",\"detail\":\"Invalid request\",\"data\":\"\"}]}}"
+      },
+      "v1RouterViaHashio": {
+        "usdcOut": 0.481939,
+        "impliedHbarUsd": 0.048194
+      }
+    },
+    {
+      "hbarIn": 100,
+      "v2QuoterViaHashio": {
+        "error": "[Request ID: 825ed07a-43ab-439c-bda9-f6baf7c047f5] Error occurred during transaction simulation: contract 0x00000000000000000000000000000000003c4370 is blacklisted"
+      },
+      "v2QuoterViaMirror": {
+        "error": "Error: POST https://mainnet-public.mirrornode.hedera.com/api/v1/contracts/call -> 429 {\"_status\":{\"messages\":[{\"message\":\"Too Many Requests\",\"detail\":\"Invalid request\",\"data\":\"\"}]}}"
+      },
+      "v1RouterViaHashio": {
+        "usdcOut": 4.819288,
+        "impliedHbarUsd": 0.048193
+      }
+    },
+    {
+      "hbarIn": 1000,
+      "v2QuoterViaHashio": {
+        "error": "[Request ID: e9f77c3c-08b1-4e9e-a08c-9552ef69bc9a] Error occurred during transaction simulation: contract 0x00000000000000000000000000000000003c4370 is blacklisted"
+      },
+      "v2QuoterViaMirror": {
+        "error": "Error: POST https://mainnet-public.mirrornode.hedera.com/api/v1/contracts/call -> 429 {\"_status\":{\"messages\":[{\"message\":\"Too Many Requests\",\"detail\":\"Invalid request\",\"data\":\"\"}]}}"
+      },
+      "v1RouterViaHashio": {
+        "usdcOut": 48.181943,
+        "impliedHbarUsd": 0.048182
+      }
+    }
+  ],
+  "executeNote": "Swap = SwapRouter.multicall([exactInput({path, recipient, deadline, amountIn, amountOutMinimum}), refundETH()]) with value=HBAR; recipient must be associated with USDC. See docs.saucerswap.finance/developers/v2/swap/swap-hbar-for-tokens"
+}

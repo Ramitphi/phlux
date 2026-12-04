@@ -1,0 +1,119 @@
+[
+  {
+    "token": "GOOGLon (Ondo Global Markets)",
+    "chain": "ethereum (1)",
+    "address": "0xbA47214eDd2bb43099611b208f75E4b42FDcfEDc",
+    "verdict": "OK",
+    "restrictions": [
+      "Blocklist: Ondo Blocklist 0xd8c8174691d936E2C80114EC449037b13421B0a8 isBlocked(account), via compliance 0x54a8757c2FEF8649830b158a8C19D3a670e80318",
+      "Sanctions: Chainalysis oracle 0x40C57923924B5c5c5455c48D93317139ADDaC8fb isSanctioned(account)",
+      "Checked accounts: from, to, and msg.sender when it is neither from nor to (GMToken._beforeTokenTransfer)",
+      "Pause: TokenPauseManager 0xfD48112E448417CA79305a518c4186dF4b0A200a (per-token pause)",
+      "Admin: compliance contract and pause manager are swappable by CONFIGURER_ROLE; BURNER_ROLE can burn from any address",
+      "No allowlist/KYC for secondary transfers; no code-size check; no per-address limits; no receiver hooks"
+    ],
+    "canContractReceive": true,
+    "canContractSend": true,
+    "transferFromWorks": true,
+    "notes": "Real holder 0x9642b23e...5d4e at fork block 26557315/26557370; no deal needed. Proxy is a BeaconProxy (beacon 0x985462c9..., impl GMToken 0xebBcb2cE...). The spender (router/Permit2) is itself compliance-checked on transferFrom, so a blocklisted router would break swaps.",
+    "sourceLinks": [
+      "https://eth.blockscout.com/address/0xbA47214eDd2bb43099611b208f75E4b42FDcfEDc",
+      "https://eth.blockscout.com/address/0xebBcb2cEE51c2FeE4062c9C1270dcb98B0b22250?tab=contract",
+      "https://docs.ondo.finance/addresses"
+    ]
+  },
+  {
+    "token": "AAPLon (Ondo Global Markets)",
+    "chain": "ethereum (1)",
+    "address": "0x14c3abF95Cb9C93a8b82C1CdCB76D72Cb87b2d4c",
+    "verdict": "OK",
+    "restrictions": ["Same beacon (0x985462c9...) and same compliance contract as GOOGLon on Ethereum; see that entry"],
+    "canContractReceive": true,
+    "canContractSend": true,
+    "transferFromWorks": true,
+    "notes": "Real holder 0x0d070796...92fe; no deal needed.",
+    "sourceLinks": ["https://eth.blockscout.com/address/0x14c3abF95Cb9C93a8b82C1CdCB76D72Cb87b2d4c"]
+  },
+  {
+    "token": "GOOGLon (Ondo Global Markets)",
+    "chain": "bsc (56)",
+    "address": "0x091fc7778e6932d4009b087b191d1ee3bac5729a",
+    "verdict": "OK",
+    "restrictions": [
+      "Same GMToken interface: compliance() = 0x76be569C94C39a2E2492DE2F4D1C253F348250D0, tokenPauseManager() = 0x6334924c787Ebd21C881740Ef6237Ef51962638F",
+      "Ondo lists a BSC Blocklist at 0xA8a823584Ac88cb48e7F8F467d1be9c0601E43F8",
+      "Implementation 0x578f397C... has different bytecode from the Ethereum impl; source not reviewed (BscScan not reachable from this session)"
+    ],
+    "canContractReceive": true,
+    "canContractSend": true,
+    "transferFromWorks": true,
+    "notes": "Real holder 0x60cc7d4c...a629; no deal needed. Address cross-checked on-chain (name/symbol) and from several aggregators; Ondo's official per-token list is a Dropbox CSV that this session could not reach.",
+    "sourceLinks": [
+      "https://bscscan.com/token/0x091fc7778e6932d4009b087b191d1ee3bac5729a",
+      "https://docs.ondo.finance/addresses"
+    ]
+  },
+  {
+    "token": "GOOGLc (Coinbase tokenized stock, B20 Asset)",
+    "chain": "base (8453)",
+    "address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+    "verdict": "OK",
+    "restrictions": [
+      "B20 native precompile (Rust, in the node; on-chain code is the 1-byte marker 0xef)",
+      "TRANSFER_SENDER/RECEIVER/EXECUTOR_POLICY and MINT_RECEIVER_POLICY all bound to PolicyRegistry policy 5 (admin 0xEC0F05C1...2812); a random fresh address is authorized, so it acts as a blocklist, not an allowlist",
+      "SEIZE_EXEMPT_POLICY = 129: the issuer can seize from accounts outside that policy",
+      "Granular pause (TRANSFER/MINT/BURN) via PAUSE_ROLE",
+      "approve is not policy-gated; ERC-2612 permit is ECDSA-only (no ERC-1271), so a contract vault cannot sign permits itself",
+      "Docs: secondary holding/trading is permissionless; KYC only for authorized-participant mint/redeem"
+    ],
+    "canContractReceive": true,
+    "canContractSend": true,
+    "transferFromWorks": true,
+    "notes": "Needs Foundry >= 1.8.4 to execute B20 precompiles on a fork (1.10.0 used; detects Base by chain id, --hardfork base:Denim passed explicitly). Real holder 0x16c70f04...47c3 at block 66019704; no deal needed.",
+    "sourceLinks": [
+      "https://docs.base.org/base-chain/asset-issuance/tokenized-stocks-on-base",
+      "https://docs.base.org/upgrades/beryl/b20",
+      "https://docs.base.org/specifications/b20/concepts/policies",
+      "https://docs.base.org/sdks/base-anvil",
+      "https://basescan.org/address/0xb2000000000000000000002D0BA3164cc74f58B7"
+    ]
+  },
+  {
+    "token": "GOOGL (Robinhood stock token)",
+    "chain": "robinhood (4663)",
+    "address": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+    "verdict": "OK",
+    "restrictions": [
+      "Blocklist: the beacon 0xe10b6f6B275de231345c20D14Ab812db62151b00 answers isBlocked(account) for from, to and msg.sender (observed in the call trace); custom error Blocked(address)",
+      "Pause: beacon paused() is checked on every transfer",
+      "adminBurn(address,uint256): the issuer can burn from any address",
+      "Role-gated admin (AccessControl hasRole); UI multiplier (uiMultiplier/updateMultiplier/balanceOfUI)",
+      "No allowlist/KYC, no code-size check, no receiver hooks found"
+    ],
+    "canContractReceive": true,
+    "canContractSend": true,
+    "transferFromWorks": true,
+    "notes": "Source not verified from this session (robinhoodchain.blockscout.com sits behind a Cloudflare challenge); the restrictions come from bytecode selectors plus a -vvvv trace. Real holder 0x0b5748af...1295; no deal needed. block.number on this Orbit chain returns the L1 block number.",
+    "sourceLinks": [
+      "https://robinhoodchain.blockscout.com/address/0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+      "https://docs.envio.dev/blog/index-robinhood-chain-data"
+    ]
+  },
+  {
+    "token": "GOOGLon (bridged Ondo) - candidate address, provenance unverified",
+    "chain": "robinhood (4663)",
+    "address": "0x3381a810a40cea0b7f145e341aa53a296ed4093b",
+    "verdict": "unknown",
+    "restrictions": [
+      "None in bytecode: plain OpenZeppelin 3.x Ownable ERC-20 with mint/burnFrom (owner() == 0x0); no compliance, blocklist or pause hooks"
+    ],
+    "canContractReceive": true,
+    "canContractSend": true,
+    "transferFromWorks": true,
+    "notes": "Address comes from one third-party source (Bitquery docs). It does NOT look like an Ondo GMToken (no compliance()/tokenPauseManager(), no beacon) and had no Transfer events in the last ~400k blocks. No holder was found, so the balance was funded with deal (a storage write that bypasses any hooks); (a)/(b) were therefore not run. Treat this token as unidentified until it is matched to Ondo's official list.",
+    "sourceLinks": [
+      "https://docs.bitquery.io/docs/blockchain/robinhood/ondo-stocks-api/",
+      "https://docs.ondo.finance/addresses"
+    ]
+  }
+]

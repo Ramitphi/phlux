@@ -1,0 +1,16 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "build"          # keep `out/` free for the spike's results (out/holdability.json)
+cache_path = "cache"
+libs = ["lib"]
+solc = "0.8.28"
+offline = true
+fs_permissions = [{ access = "read-write", path = "./out" }]
+
+# Fork RPCs (public, no keys). Usage: forge test --fork-url $ETH_RPC ...
+[rpc_endpoints]
+ethereum = "https://ethereum-rpc.publicnode.com"
+bsc = "https://bsc-rpc.publicnode.com"
+base = "https://base-rpc.publicnode.com"
+robinhood = "https://rpc.mainnet.chain.robinhood.com"
