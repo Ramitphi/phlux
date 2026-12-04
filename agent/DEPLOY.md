@@ -31,7 +31,7 @@ the variables from the steps before it.
 | Step                         | Variables                                                                            |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
 | 1. `GET /health`             | none (`LOG_LEVEL` optional, `PORT` ignored)                                          |
-| 2. `/.well-known/agent.json` | `HEDERA_NETWORK`                                                                     |
+| 2. `/.well-known/agent.json` | `HEDERA_NETWORK` (default `mainnet`; `testnet` for free test HBAR)                    |
 | 3. paid `/v1/quote`          | `X402_PAYTO_HEDERA_ACCOUNT`, `UNISWAP_API_KEY`; optional `RPC_URL_*`, `PYTH_API_KEY` |
 | 4. HCS decision log          | `HEDERA_ACCOUNT_ID`, `HEDERA_PRIVATE_KEY` (Sensitive)                                |
 | 5. planner + paid `/v1/ask`  | `OPENAI_API_KEY`; optional `OPENAI_MODEL` (default `gpt-5.5`), `X402_ASK_PRICE_USD`  |

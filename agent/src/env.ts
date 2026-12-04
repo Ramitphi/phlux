@@ -22,7 +22,7 @@ export const envSchema = z.object({
   PYTH_API_KEY: z.string().min(1).optional(),
   /** EVM agent signer (vault `agent` role). */
   AGENT_PRIVATE_KEY: hex32.optional(),
-  HEDERA_NETWORK: z.enum(['mainnet', 'testnet']).default('testnet'),
+  HEDERA_NETWORK: z.enum(['mainnet', 'testnet']).default('mainnet'),
   HEDERA_ACCOUNT_ID: hederaId.optional(),
   /** ECDSA (secp256k1) key, hex. */
   HEDERA_PRIVATE_KEY: z.string().min(1).optional(),
