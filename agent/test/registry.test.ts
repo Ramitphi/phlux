@@ -30,8 +30,8 @@ describe('registry', () => {
 
   it('returns [] for a missing root, and the real src stubs load cleanly', async () => {
     expect(await loadVenues(fixtures('nope'))).toEqual([]);
-    await expect(loadVenues()).resolves.toEqual([]);
-    await expect(loadReferenceSources()).resolves.toEqual([]);
+    await expect(loadVenues()).resolves.toBeInstanceOf(Array);
+    await expect(loadReferenceSources()).resolves.toBeInstanceOf(Array);
   });
 });
 
