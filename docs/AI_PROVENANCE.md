@@ -18,6 +18,8 @@ ETHGlobal requires builders to disclose how AI was used and to separate AI outpu
 | Trading chains: **Ethereum, BNB Chain, Base, Robinhood Chain** | **Human chose** (after AI research incl. Base and Robinhood Chain) | Subject to Day-1 checks |
 | Hedera = agent home (HCS log, scheduler, treasury DeFi action) unless stock liquidity exists | **Human decided**; AI research confirmed no tradable Hedera stock AMM liquidity | |
 | Issuer-aware asset model (one stock, many issuer tokens) | AI proposed after finding Coinbase tokens on Base | |
+| Add **SODAX on Hedera** as a 5th trading venue; Uniswap stays the execution layer for the other 4 | **Human proposed**; AI researched mechanics (Hedera token issued 1:1 against Robinhood tokens, SDK + HTTP API) | Pending the WP-05 spike |
+| Orchestrator + sub-session workflow; one small PR per work package | **Human required**; AI wrote `CLAUDE.md` + `docs/WORKFLOW.md` | |
 | Bounty targets: Hedera Smartest DeFi, Uniswap, ENS (+ Bloxchain stretch) | AI proposed, **human accepted** | |
 
 ## Session log
@@ -41,3 +43,8 @@ ETHGlobal requires builders to disclose how AI was used and to separate AI outpu
 8. Chose Ethereum, BNB, Base and Robinhood Chain; asked to check Hedera liquidity, with Hedera as the agent's home otherwise. The AI found none tradable (Swarm = redemption pool, SODAX = cross-chain intent routing).
 
 **Human review:** the builder approved building per the plan.
+
+### Session 1 (cont.): PR #2
+- Builder merged PR #1 (plan docs).
+- Builder asked about buying stocks on Hedera via SODAX and shared the Hedera SODAX case study (hedera.com is not reachable from this environment, so the AI used search results and SODAX docs instead).
+- Builder required the AI to act as the orchestrator, with sub-sessions and small PRs. The AI added `CLAUDE.md` (rules every session loads) and `docs/WORKFLOW.md` (roles + work-package board WP-00…WP-25).
