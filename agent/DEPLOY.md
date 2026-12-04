@@ -25,7 +25,7 @@ Vercel's own Node builder is not used. It keeps extensionless ESM imports, which
 
 ## Environment variables (`phlux-agent`)
 
-There is no network proxy on Vercel, so the Uniswap and Gemini keys must be real values. Each step also needs
+There is no network proxy on Vercel, so the Uniswap and OpenAI keys must be real values. Each step also needs
 the variables from the steps before it.
 
 | Step                         | Variables                                                                            |
@@ -34,7 +34,7 @@ the variables from the steps before it.
 | 2. `/.well-known/agent.json` | `HEDERA_NETWORK`                                                                     |
 | 3. paid `/v1/quote`          | `X402_PAYTO_HEDERA_ACCOUNT`, `UNISWAP_API_KEY`; optional `RPC_URL_*`, `PYTH_API_KEY` |
 | 4. HCS decision log          | `HEDERA_ACCOUNT_ID`, `HEDERA_PRIVATE_KEY` (Sensitive)                                |
-| 5. planner                   | `GEMINI_API_KEY`                                                                     |
+| 5. planner + paid `/v1/ask`  | `OPENAI_API_KEY`; optional `OPENAI_MODEL` (default `gpt-5.5`), `X402_ASK_PRICE_USD`  |
 | 6. executor                  | `AGENT_PRIVATE_KEY` (Sensitive)                                                      |
 
 Previews sit behind Vercel Authentication by default. To let other agents or `curl` reach them, turn that

@@ -1,3 +1,3 @@
 # planner
 
-Gemini planner (`@google/genai`): intent parsing, tool calling, explanations (WP-16).
+OpenAI planner (`openai` SDK): intent parsing, quote pipeline call, grounded explanations (WP-16).
