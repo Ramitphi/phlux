@@ -42,7 +42,7 @@ const pipeline = (decision: PipelineResponse['decision']): PipelineResponse => (
 function setup(
   o: { live?: boolean; ready?: boolean; decision?: 'execute' | 'reject'; fail?: boolean } = {},
 ) {
-  const cfg = { ...orderConfig({}), live: o.live ?? false };
+  const cfg = { ...orderConfig({ HEDERA_NETWORK: 'testnet' }), live: o.live ?? false };
   const deps: OrdersRouteDeps = {
     cfg,
     checkAssociation: vi.fn(async () =>
@@ -111,6 +111,13 @@ describe('POST /v1/orders', () => {
     });
     expect(deps.execute).toHaveBeenCalledWith(quote, '0.0.777', true);
     expect(calls.settle).toBe(0);
+  });
+
+  it('defaults to Hedera mainnet; only an explicit testnet gives testnet', () => {
+    expect(orderConfig({}).network).toBe('mainnet');
+    expect(orderConfig({ HEDERA_NETWORK: 'mainnet' }).network).toBe('mainnet');
+    expect(orderConfig({ HEDERA_NETWORK: 'testnet' }).network).toBe('testnet');
+    expect(orderConfig({ HEDERA_NETWORK: 'previewnet' }).network).toBe('mainnet');
   });
 
   it('price = notional + fee (50 bps, min $0.05) in the 402', async () => {

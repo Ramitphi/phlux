@@ -26,7 +26,7 @@ export function orderConfig(env: Record<string, string | undefined> = process.en
     dailyCapUsd: num(env.ORDERS_DAILY_CAP_USD, 100),
     feeBps: num(env.ORDERS_FEE_BPS, 50),
     minFeeUsd: num(env.ORDERS_MIN_FEE_USD, 0.05),
-    network: env.HEDERA_NETWORK === 'mainnet' ? 'mainnet' : 'testnet',
+    network: env.HEDERA_NETWORK === 'testnet' ? 'testnet' : 'mainnet',
   };
 }
 
