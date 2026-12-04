@@ -1,0 +1,3 @@
+node_modules/
+# root .gitignore ignores out/ (Foundry); this spike commits its findings there
+!out/

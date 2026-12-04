@@ -1,0 +1,249 @@
+{
+  "probedAt": "2026-12-04T14:44:03.471Z",
+  "results": [
+    {
+      "name": "blocky402-mainnet",
+      "url": "https://api.blocky402.com",
+      "docs": "https://blocky402.com",
+      "status": 200,
+      "apiKeyRequired": false,
+      "summary": [
+        "v2 exact @ hedera:mainnet"
+      ],
+      "supported": {
+        "kinds": [
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "hedera:mainnet",
+            "extra": {
+              "feePayer": "0.0.10571514"
+            }
+          }
+        ],
+        "extensions": [
+          "bazaar"
+        ],
+        "signers": {
+          "hedera:*": [
+            "0.0.10571514"
+          ]
+        }
+      }
+    },
+    {
+      "name": "blocky402-testnet",
+      "url": "https://api.testnet.blocky402.com",
+      "docs": "https://blocky402.com",
+      "status": 200,
+      "apiKeyRequired": false,
+      "summary": [
+        "v2 exact @ eip155:80002",
+        "v2 exact @ solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+        "v2 exact @ hedera:testnet"
+      ],
+      "supported": {
+        "kinds": [
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "eip155:80002"
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "extra": {
+              "feePayer": "7B6Q2MvcJvNcy1A13wHmAzmmdo3L8DVriaXML7bvkojm",
+              "transactionVersions": [
+                0
+              ]
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "hedera:testnet",
+            "extra": {
+              "feePayer": "0.0.7162784",
+              "assetTransferMethods": [
+                "cryptoTransfer",
+                "transferExecutor"
+              ],
+              "executors": [
+                "0.0.11141171",
+                "0.0.11223704",
+                "0.0.11426068",
+                "0.0.11712913"
+              ]
+            }
+          }
+        ],
+        "extensions": [
+          "bazaar"
+        ],
+        "signers": {
+          "eip155:*": [
+            "0xDCF7D72C2eE049DE4269ac6AAf925F33efdA18de"
+          ],
+          "solana:*": [
+            "7B6Q2MvcJvNcy1A13wHmAzmmdo3L8DVriaXML7bvkojm"
+          ],
+          "hedera:*": [
+            "0.0.7162784"
+          ]
+        }
+      }
+    },
+    {
+      "name": "x402.org public testnet facilitator",
+      "url": "https://x402.org/facilitator",
+      "docs": "https://x402.org",
+      "status": 200,
+      "apiKeyRequired": false,
+      "summary": [
+        "v2 exact @ eip155:84532",
+        "v2 upto @ eip155:84532",
+        "v2 batch-settlement @ eip155:84532",
+        "v2 exact @ solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+        "v2 exact @ algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+        "v2 exact @ aptos:2",
+        "v2 exact @ stellar:testnet",
+        "v2 exact @ hedera:testnet",
+        "v2 exact @ xrpl:1",
+        "v1 exact @ base-sepolia",
+        "v1 exact @ solana-devnet"
+      ],
+      "supported": {
+        "kinds": [
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "eip155:84532"
+          },
+          {
+            "x402Version": 2,
+            "scheme": "upto",
+            "network": "eip155:84532",
+            "extra": {
+              "facilitatorAddress": "0xd407e409E34E0b9afb99EcCeb609bDbcD5e7f1bf"
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "batch-settlement",
+            "network": "eip155:84532"
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "extra": {
+              "feePayer": "CKPKJWNdJEqa81x7CkZ14BVPiY6y16Sxs7owznqtWYp5",
+              "transactionVersions": [
+                0,
+                1
+              ],
+              "features": {
+                "smartWalletSupported": true
+              }
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+            "extra": {
+              "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ"
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "aptos:2",
+            "extra": {
+              "feePayer": "0x1be1a717b48c46c83a2a6a53205aff6123610961560b2b08968a344c4da24b1e"
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "stellar:testnet",
+            "extra": {
+              "areFeesSponsored": true
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "hedera:testnet",
+            "extra": {
+              "feePayer": "0.0.9185802"
+            }
+          },
+          {
+            "x402Version": 2,
+            "scheme": "exact",
+            "network": "xrpl:1",
+            "extra": {
+              "areFeesSponsored": false
+            }
+          },
+          {
+            "x402Version": 1,
+            "scheme": "exact",
+            "network": "base-sepolia"
+          },
+          {
+            "x402Version": 1,
+            "scheme": "exact",
+            "network": "solana-devnet",
+            "extra": {
+              "feePayer": "CKPKJWNdJEqa81x7CkZ14BVPiY6y16Sxs7owznqtWYp5",
+              "transactionVersions": [
+                0,
+                1
+              ]
+            }
+          }
+        ],
+        "extensions": [
+          "builder-code",
+          "eip2612GasSponsoring",
+          "erc20ApprovalGasSponsoring"
+        ],
+        "signers": {
+          "eip155:*": [
+            "0xd407e409E34E0b9afb99EcCeb609bDbcD5e7f1bf"
+          ],
+          "solana:*": [
+            "CKPKJWNdJEqa81x7CkZ14BVPiY6y16Sxs7owznqtWYp5"
+          ],
+          "algorand:*": [
+            "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ"
+          ],
+          "aptos:*": [
+            "0x1be1a717b48c46c83a2a6a53205aff6123610961560b2b08968a344c4da24b1e"
+          ],
+          "stellar:*": [
+            "GC6CSXBV4C6RL3HEDTW57KXYXSSXKAWKGYDEOSATXM3XNKXSR2VRYN3K",
+            "GC5OLUZ4WANPN6VT7YGTK2SRMZG762KOVKJXHWIO4K57UBASO2FMNRET"
+          ],
+          "hedera:*": [
+            "0.0.9185802"
+          ],
+          "xrpl:*": []
+        }
+      }
+    },
+    {
+      "name": "coinbase-cdp",
+      "url": "https://api.cdp.coinbase.com/platform/v2/x402",
+      "docs": "https://docs.cdp.coinbase.com/x402",
+      "status": 401,
+      "apiKeyRequired": true,
+      "summary": [],
+      "supported": "Unauthorized\n"
+    }
+  ]
+}
