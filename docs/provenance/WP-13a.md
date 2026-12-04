@@ -7,5 +7,5 @@
   - `marketOpen`: outside the 24/5 session (Fri 20:00 → Sun 20:00 ET) = `false`; in session and within heartbeat = `true`; in session but stale = `null` (holiday or outage; no onchain flag exists). A stale 24/7 feed is `null` at any time.
   - Pyth: queries the regular-session and 24/7 ids together; regular feed fresh (≤120 s) = open and used, otherwise the 24/7 price with `marketOpen: false`. All errors return `null`.
   - Cross-check: sources in priority order; primary = first that answers, divergence vs the second, relative to the primary.
-  - `test/registry.test.ts`: the base "real stubs" line now only checks that `loadReferenceSources()` resolves; the `['chainlink', 'pyth']` assertion lives in `test/reference/registry.test.ts` (avoids conflicts with PR #22).
+  - `test/registry.test.ts` is left untouched (PR #22 makes its stub lines generic). Until #22 lands, its `loadReferenceSources() → []` assertion fails on this branch. The `['chainlink', 'pyth']` assertion lives in `test/reference/registry.test.ts`.
 - **Human:** pending review/merge.
