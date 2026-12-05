@@ -1,5 +1,6 @@
 // Mock responses used when the agent API is unreachable. Every value here is
 // illustrative demo data: addresses are derived placeholders, never real tokens.
+import { VAULT_CHAINS } from '@phlux/config';
 import type {
   ChainKey,
   DecisionRecord,
@@ -24,7 +25,7 @@ export function agent(handle: string, owner: `0x${string}`, created = false): Ag
     handle,
     owner,
     vaultAddress: fakeAddr(`vault:${owner.toLowerCase()}:${handle}`),
-    chains: ['ethereum', 'base', 'robinhood', 'hedera'],
+    chains: [...VAULT_CHAINS, 'hedera'],
     hcsTopicId: created ? '0.0.000000' : undefined,
     status: created ? 'created' : 'predicted',
   };
