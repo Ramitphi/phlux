@@ -4,11 +4,16 @@ import type { ChainKey } from '@phlux/config';
 /** Uniswap Trading API. Docs: https://api-docs.uniswap.org/introduction */
 export const TRADE_API = 'https://trade-api.gateway.uniswap.org/v1';
 
-/** Chains this venue trades on, with their EVM chain ids. BNB is dropped (WP-03 found no usable liquidity). */
+/**
+ * Chains this venue can quote on, with their EVM chain ids. BNB is dropped (WP-03 found no usable
+ * liquidity). Arbitrum is listed so it lights up once a verified stock token exists there, but the
+ * pipeline only quotes `tradeable` chains and Arbitrum is not (WP-38: no stock routes on 42161).
+ */
 export const CHAIN_IDS: Partial<Record<ChainKey, number>> = {
   ethereum: 1,
   base: 8453,
   robinhood: 4663,
+  arbitrum: 42161,
 };
 
 export interface CashToken {
@@ -32,6 +37,12 @@ export const CASH: Partial<Record<ChainKey, CashToken>> = {
   base: {
     symbol: 'USDC',
     address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    decimals: 6,
+    source: 'https://developers.circle.com/stablecoins/usdc-contract-addresses',
+  },
+  arbitrum: {
+    symbol: 'USDC',
+    address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
     decimals: 6,
     source: 'https://developers.circle.com/stablecoins/usdc-contract-addresses',
   },

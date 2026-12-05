@@ -1,4 +1,4 @@
-import { CHAINS, type ChainConfig } from '@phlux/config';
+import { CHAINS, VAULT_CHAINS, type ChainConfig } from '@phlux/config';
 import { createConfig, http } from 'wagmi';
 import { injected, walletConnect } from 'wagmi/connectors';
 import { defineChain, type Chain } from 'viem';
@@ -15,11 +15,11 @@ function toViemChain(c: ChainConfig): Chain {
   });
 }
 
-/** EVM chains the web app connects to (Hedera is reached via SODAX by the agent). */
-export const WEB_CHAINS = [CHAINS.ethereum, CHAINS.base, CHAINS.robinhood].map(toViemChain) as [
-  Chain,
-  ...Chain[],
-];
+/**
+ * EVM chains the web app connects to: the vault chains (Base first, the default vault chain).
+ * Ethereum is quote-only; Hedera is reached via SODAX by the agent.
+ */
+export const WEB_CHAINS = VAULT_CHAINS.map((k) => toViemChain(CHAINS[k])) as [Chain, ...Chain[]];
 
 const wcProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';
 const hasWalletConnect = wcProjectId !== '' && wcProjectId !== 'placeholder';

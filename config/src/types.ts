@@ -1,7 +1,7 @@
 // Shared interfaces every Phlux package codes against.
 // See docs/ARCHITECTURE.md §2.2 (tools), §2.3 (HCS decision record), §3 (decision model).
 
-export type ChainKey = 'ethereum' | 'base' | 'robinhood' | 'hedera' | 'solana';
+export type ChainKey = 'ethereum' | 'base' | 'robinhood' | 'arbitrum' | 'hedera' | 'solana';
 export type ChainKind = 'evm' | 'hedera' | 'solana';
 export type CashRail = 'cctp' | 'lifi' | 'hashport' | 'none';
 
@@ -28,7 +28,10 @@ export interface ChainConfig {
    */
   cash?: TokenRef;
   cashRail: CashRail;
-  /** false = read-only price reference (e.g. Solana in v1). */
+  /**
+   * false = no stock trading: a read-only price reference (Solana) or a cash/vault-only chain
+   * (Arbitrum, no stock liquidity per WP-38).
+   */
   tradeable: boolean;
 }
 

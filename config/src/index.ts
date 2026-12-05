@@ -3,6 +3,7 @@ export * from './chains';
 export { ethereum } from './chains/ethereum';
 export { base } from './chains/base';
 export { robinhood } from './chains/robinhood';
+export { arbitrum } from './chains/arbitrum';
 export { hedera } from './chains/hedera';
 export { solana } from './chains/solana';
 export * from './assets';
