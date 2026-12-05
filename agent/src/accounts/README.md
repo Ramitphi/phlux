@@ -1,0 +1,34 @@
+# accounts (WP-36)
+
+One account model, two front doors. A website user and an AI agent paying via x402 both get the same thing: a `PhluxVault` (owner = their wallet; Phlux = trade-only agent key), an optional ENS name `<handle>.phluxtrade.eth`, the same policy limits and the same decision log.
+
+| Function | Does |
+|---|---|
+| `resolveOwner(auth, action)` | **web**: verify the EIP-191 `OwnerAuth` (message below, 5-min validity, single-use nonce). **x402**: the payer `0.0.x` → its `evm_address` from the mirror node (ECDSA accounts; the same key controls that address on Base/Ethereum/Robinhood). If the payer has no EVM alias (ED25519), the body must carry an `OwnerAuth`, which then names the owner. |
+| `accountFor(owner)` | `{ owner, vault, deployed: {ethereum, base, robinhood}, ens? }`. `vault` = `predictVault(owner)`: offline CREATE2 if `VAULT_INIT_CODE_HASH` is set, else `eth_call` on the factory. |
+| `openAccount(owner, {handle?, chains?})` | per chain: `createVault(owner, PHLUX_AGENT_ADDRESS)` tx (dry run unless live, see below; chains that already have the vault are `exists`), plus a dry-run ENS record set pointing every chain's address at the vault (reuses `src/ens`). |
+| `tradeIntent(owner, intent, execute)` | `{text}` (planner parse) or `{asset, side, notionalUsd}` → quote pipeline with `vault` = the owner's vault (so the cash-move cost is real) → policy → `execute` only when the decision is `execute`. `ExecuteFn` is injected; the default returns the plan (`not-configured`). |
+
+## OwnerAuth message
+
+```
+Phlux account
+action: open|intent
+owner: 0x<checksummed>
+timestamp: <ISO 8601, within 5 minutes>
+nonce: <8-64 chars of A-Z a-z 0-9>
+```
+`authMessage({action, owner, timestamp, nonce})` builds it. Sign it with `personal_sign`.
+
+## Environment
+
+| Var | Default | Meaning |
+|---|---|---|
+| `VAULT_FACTORY_ADDRESS` | unset | PhluxVaultFactory (same address on every chain). Unset → `vault: null`, plans are `not-configured`. |
+| `VAULT_INIT_CODE_HASH` | unset | `keccak256(PhluxVault.creationCode)`; enables offline prediction (no RPC). |
+| `PHLUX_AGENT_ADDRESS` | unset | Trade-only agent key written into new vaults. |
+| `VAULTS_LIVE` | `false` | `true` + `AGENT_PRIVATE_KEY` (factory admin) → `createVault` is broadcast. Otherwise dry run. |
+| `ACCOUNT_OPEN_PRICE_USD` | `0.10` | x402 price of `POST /v1/accounts`. |
+| `HEDERA_NETWORK` | `mainnet` | Mirror node used to resolve payer EVM aliases. |
+
+The nonce store is in memory (per instance). That is enough for a 5-minute window on one instance; a shared store is a follow-up for multi-instance deploys.

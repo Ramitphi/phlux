@@ -1,0 +1,204 @@
+import { describe, expect, it, vi } from 'vitest';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { Address, Hex } from 'viem';
+import {
+  AuthError,
+  NonceStore,
+  accountFor,
+  mirrorEvmAlias,
+  openAccount,
+  planCreateVaults,
+  predictOffline,
+  predictVault,
+  resolveOwner,
+  tradeIntent,
+  verifyOwnerAuth,
+} from '../../src/accounts';
+import {
+  AGENT,
+  FACTORY,
+  NOW,
+  VAULT,
+  accountDeps,
+  chainMock,
+  pipelineDeps,
+  signed,
+} from './helpers';
+
+describe('OwnerAuth', () => {
+  it('accepts a fresh signature once, then refuses the replay', async () => {
+    const auth = await signed('open');
+    const nonces = new NonceStore();
+    expect(await verifyOwnerAuth(auth, 'open', { nonces, now: NOW })).toBe(auth.owner);
+    await expect(verifyOwnerAuth(auth, 'open', { nonces, now: NOW })).rejects.toMatchObject({
+      code: 'replayed',
+    });
+  });
+
+  it('refuses expired, wrong-action, tampered and foreign signatures', async () => {
+    const nonces = new NonceStore();
+    const old = await signed('open', undefined, NOW - 6 * 60_000);
+    await expect(verifyOwnerAuth(old, 'open', { nonces, now: NOW })).rejects.toMatchObject({
+      code: 'expired',
+    });
+    const a = await signed('open');
+    await expect(verifyOwnerAuth(a, 'intent', { nonces, now: NOW })).rejects.toMatchObject({
+      code: 'bad_message',
+    });
+    const other = await signed('open');
+    await expect(
+      verifyOwnerAuth({ ...a, signature: other.signature }, 'open', { nonces, now: NOW }),
+    ).rejects.toMatchObject({ code: 'bad_signature' });
+    await expect(
+      verifyOwnerAuth({ ...a, message: a.message + 'x' }, 'open', { nonces, now: NOW }),
+    ).rejects.toBeInstanceOf(AuthError);
+  });
+});
+
+describe('resolveOwner (x402 payer)', () => {
+  const alias = '0x4444444444444444444444444444444444444444' as Address;
+  const deps = (evm: Address | null) => ({
+    nonces: new NonceStore(),
+    evmAlias: async () => evm,
+    now: NOW,
+  });
+
+  it('ECDSA payer → its EVM alias', async () => {
+    expect(await resolveOwner({ kind: 'x402', payer: '0.0.42' }, 'open', deps(alias))).toBe(alias);
+  });
+  it('ED25519 payer needs an owner signature', async () => {
+    await expect(
+      resolveOwner({ kind: 'x402', payer: '0.0.42' }, 'open', deps(null)),
+    ).rejects.toMatchObject({
+      code: 'no_evm_alias',
+    });
+    const auth = await signed('open');
+    expect(
+      await resolveOwner({ kind: 'x402', payer: '0.0.42', owner: auth }, 'open', deps(null)),
+    ).toBe(auth.owner);
+  });
+  it('payer alias that differs from the signed owner → 403', async () => {
+    const auth = await signed('open');
+    await expect(
+      resolveOwner({ kind: 'x402', payer: '0.0.42', owner: auth }, 'open', deps(alias)),
+    ).rejects.toMatchObject({ code: 'payer_mismatch', status: 403 });
+  });
+  it('mirror lookup reads evm_address and ignores long-zero addresses', async () => {
+    const f = (evm: string | null) =>
+      (async () => new Response(JSON.stringify({ evm_address: evm }))) as unknown as typeof fetch;
+    expect(await mirrorEvmAlias('mainnet', f(alias.toLowerCase()))('0.0.1')).toBe(alias);
+    expect(
+      await mirrorEvmAlias('mainnet', f('0x0000000000000000000000000000000000a7b0c3'))('0.0.1'),
+    ).toBeNull();
+  });
+});
+
+describe('vault', () => {
+  it('offline CREATE2 prediction matches the factory formula and skips RPC', async () => {
+    const hash = `0x${'ab'.repeat(32)}` as Hex;
+    const chain = chainMock();
+    const owner = privateKeyToAccount(generatePrivateKey()).address;
+    const a = await predictVault(
+      owner,
+      { factory: FACTORY, initCodeHash: hash, live: false },
+      chain,
+    );
+    expect(a).toBe(predictOffline(FACTORY, owner, hash));
+    expect(chain.predict).not.toHaveBeenCalled();
+    expect(await predictVault(owner, { live: false }, chain)).toBeNull();
+  });
+
+  it('plans createVault per chain; dry run never sends, even with a key, unless VAULTS_LIVE', async () => {
+    const chain = chainMock();
+    const deployed = { ethereum: false, base: true, robinhood: false };
+    const cfg = { factory: FACTORY, agent: AGENT, live: false, adminKey: generatePrivateKey() };
+    const plans = await planCreateVaults(VAULT, ['ethereum', 'base'], deployed, cfg, chain);
+    expect(plans.map((p) => p.status)).toEqual(['dry-run', 'exists']);
+    expect(plans[0]).toMatchObject({ to: FACTORY, chainId: 1 });
+    expect(plans[0]!.data!.startsWith('0x')).toBe(true);
+    expect(chain.sent).toEqual([]);
+    const live = await planCreateVaults(
+      VAULT,
+      ['robinhood'],
+      deployed,
+      { ...cfg, live: true },
+      chain,
+    );
+    expect(live[0]).toMatchObject({ status: 'sent', txHash: '0xabc' });
+    const none = await planCreateVaults(
+      VAULT,
+      ['base'],
+      { ...deployed, base: false },
+      { live: false },
+      chain,
+    );
+    expect(none[0]).toMatchObject({ status: 'not-configured' });
+  });
+});
+
+describe('accounts core', () => {
+  it('accountFor → vault + deployed chains', async () => {
+    const owner = privateKeyToAccount(generatePrivateKey()).address;
+    expect(await accountFor(owner, accountDeps())).toEqual({
+      owner,
+      vault: VAULT,
+      deployed: { ethereum: false, base: true, robinhood: false },
+    });
+  });
+
+  it('openAccount plans missing vaults and a dry-run ENS record set pointing at the vault', async () => {
+    const owner = privateKeyToAccount(generatePrivateKey()).address;
+    const client = {
+      getEnsText: vi.fn(async () => null),
+      getEnsAddress: vi.fn(async () => null),
+      getEnsResolver: vi.fn(async () => '0x5555555555555555555555555555555555555555' as Address),
+      readContract: vi.fn(),
+    };
+    const d = accountDeps({ ens: { client, env: {} } });
+    const r = await openAccount(owner, { handle: 'bot-one' }, d);
+    expect(r.vaults.map((v) => [v.chain, v.status])).toEqual([
+      ['ethereum', 'dry-run'],
+      ['base', 'exists'],
+      ['robinhood', 'dry-run'],
+    ]);
+    expect(r.ens).toMatchObject({ name: 'bot-one.phluxtrade.eth', live: false });
+    expect((r.ens as { records: { addresses: object } }).records.addresses).toEqual({
+      ethereum: VAULT,
+      base: VAULT,
+      robinhood: VAULT,
+    });
+    expect(d.handles!.get(owner.toLowerCase())).toBe('bot-one');
+  });
+});
+
+describe('tradeIntent', () => {
+  const owner = '0x6666666666666666666666666666666666666666' as Address;
+
+  it('quotes with the owner vault and calls the injected executor on execute', async () => {
+    const cash = vi.fn(async () => ({ base: 1000 }));
+    const execute = vi.fn(async () => ({ status: 'dry-run' as const }));
+    const r = await tradeIntent(owner, { asset: 'googl', side: 'buy', notionalUsd: 50 }, execute, {
+      ...accountDeps(),
+      pipeline: pipelineDeps({ cash }),
+    });
+    expect(cash).toHaveBeenCalledWith(VAULT);
+    expect(r.decision).toBe('execute');
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ owner, vault: VAULT, chain: 'base', asset: 'GOOGL' }),
+    );
+    expect(r.execution).toEqual({ status: 'dry-run' });
+  });
+
+  it('parses text deterministically; over-cap trades are not executed', async () => {
+    const execute = vi.fn();
+    const r = await tradeIntent(owner, { text: 'buy $5000 of GOOGL' }, execute, {
+      ...accountDeps(),
+      llm: null,
+      pipeline: pipelineDeps(),
+    });
+    expect(r.intent).toMatchObject({ asset: 'GOOGL', side: 'buy', notionalUsd: 5000 });
+    expect(r.decision).not.toBe('execute');
+    expect(r.execution).toMatchObject({ status: 'skipped' });
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
