@@ -5,7 +5,7 @@ import { paymentOptions } from '../../src/payments/options';
 import { decode402, paymentHeader, stubFacilitator } from './stub';
 
 const PAYER = '0.0.4242';
-const options = paymentOptions('testnet');
+const options = paymentOptions('testnet', {});
 
 function appWith(cfg: Partial<PaidConfig> = {}, payer = PAYER) {
   const stub = stubFacilitator(payer);
