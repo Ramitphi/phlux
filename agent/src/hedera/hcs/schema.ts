@@ -5,7 +5,14 @@
 import { z } from 'zod';
 import type { ChainKey, DecisionRecord, VenueKind } from '@phlux/config';
 
-const chain = z.enum(['ethereum', 'base', 'robinhood', 'hedera', 'solana'] satisfies ChainKey[]);
+const chain = z.enum([
+  'ethereum',
+  'base',
+  'robinhood',
+  'arbitrum',
+  'hedera',
+  'solana',
+] satisfies ChainKey[]);
 const venue = z.enum(['uniswap', 'sodax', 'aerodrome', 'jupiter'] satisfies VenueKind[]);
 
 export const decisionRecordSchema = z.object({
@@ -23,7 +30,21 @@ export const decisionRecordSchema = z.object({
   txHashes: z.array(z.string()),
 }) satisfies z.ZodType<DecisionRecord>;
 
-export const decisionMessageSchema = decisionRecordSchema.extend({ kind: z.literal('decision') });
+const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'expected a 0x address');
+
+/**
+ * Optional wire-only fields tying a decision to one user's vault (WP-39). Both are optional so
+ * messages published before they existed still parse.
+ */
+export const decisionVaultFields = { owner: address.optional(), vault: address.optional() };
+
+export const decisionMessageSchema = decisionRecordSchema.extend({
+  kind: z.literal('decision'),
+  ...decisionVaultFields,
+});
+
+/** A DecisionRecord plus the optional owner/vault it was made for. */
+export type VaultDecisionRecord = DecisionRecord & { owner?: `0x${string}`; vault?: `0x${string}` };
 
 export const ledgerEntrySchema = z.object({
   v: z.literal(1),
@@ -38,12 +59,15 @@ export const ledgerEntrySchema = z.object({
   ref: z.string().min(1),
 });
 
-export const hcsMessageSchema = z.discriminatedUnion('kind', [decisionMessageSchema, ledgerEntrySchema]);
+export const hcsMessageSchema = z.discriminatedUnion('kind', [
+  decisionMessageSchema,
+  ledgerEntrySchema,
+]);
 
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
 export type HcsMessage = z.infer<typeof hcsMessageSchema>;
 /** What `publish` accepts: a bare DecisionRecord gets `kind: 'decision'` added. */
-export type PublishInput = DecisionRecord | HcsMessage;
+export type PublishInput = VaultDecisionRecord | HcsMessage;
 
 /** One HCS chunk carries at most 1024 bytes; the SDK splits larger messages. */
 export const CHUNK_BYTES = 1024;

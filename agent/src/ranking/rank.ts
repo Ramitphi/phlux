@@ -1,4 +1,10 @@
-import type { ChainKey, Quote, RankedVenue, ReferencePrice } from '@phlux/config';
+import {
+  getChain,
+  type ChainKey,
+  type Quote,
+  type RankedVenue,
+  type ReferencePrice,
+} from '@phlux/config';
 import { bps, chainLabel, premiumBps, usd, venueLabel } from './format';
 import { defaultRebalanceCost, type RebalanceCostFn } from './rebalance';
 
@@ -24,7 +30,10 @@ interface Rebalance {
   shortfall: number;
 }
 
-/** Cheapest way to top up `to` so it holds S: one source chain that alone covers the shortfall. */
+/**
+ * Cheapest way to top up `to` so it holds S: one source chain that alone covers the shortfall.
+ * Any chain holding cash can be a source, including non-tradeable vault chains (Arbitrum).
+ */
 function rebalanceFor(
   to: ChainKey,
   cash: CashByChain,
@@ -57,12 +66,20 @@ export function rankQuotes(input: RankInput): RankedVenue[] {
   const buy = side === 'buy';
 
   const scored = quotes.map((quote) => {
+    // A non-tradeable chain (Arbitrum: cash only) is never a buy target.
+    if (buy && !getChain(quote.chain).tradeable)
+      return {
+        quote,
+        rebal: { cost: Infinity, shortfall: S },
+        effectivePrice: Infinity,
+        noTrade: true,
+      };
     const rebal = buy ? rebalanceFor(quote.chain, cashByChain, S, fn) : { cost: 0, shortfall: 0 };
     const costShare = (quote.gasUsd + rebal.cost) / S;
     const effectivePrice = buy
       ? quote.avgPrice * (1 + costShare)
       : quote.avgPrice * (1 - costShare);
-    return { quote, rebal, effectivePrice };
+    return { quote, rebal, effectivePrice, noTrade: false };
   });
 
   scored.sort(
@@ -73,13 +90,15 @@ export function rankQuotes(input: RankInput): RankedVenue[] {
   );
 
   const best = scored[0]?.effectivePrice ?? NaN;
-  return scored.map(({ quote, rebal, effectivePrice }, i) => {
+  return scored.map(({ quote, rebal, effectivePrice, noTrade }, i) => {
     const premium = premiumBps(quote.avgPrice, reference);
     const label = venueLabel(quote);
     const reasons: string[] = [];
     const reachable = Number.isFinite(effectivePrice);
 
-    if (!reachable) {
+    if (noTrade) {
+      reasons.push(`${label}: not a buy target, ${chainLabel(quote.chain)} is cash-only`);
+    } else if (!reachable) {
       reasons.push(`${label}: unreachable, no cash rail can fund ${usd(rebal.shortfall)} here`);
     } else if (i === 0) {
       reasons.push(`${label}: best ${buy ? 'price' : 'proceeds'} at ${usd(effectivePrice)}/share`);

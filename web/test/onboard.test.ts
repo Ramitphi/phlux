@@ -24,7 +24,7 @@ describe('onboard helpers', () => {
       handle: 'alice',
       owner: OWNER,
       dryRun: true,
-      addresses: { ethereum: OWNER, base: OWNER, robinhood: OWNER },
+      addresses: { ethereum: OWNER, base: OWNER, robinhood: OWNER, arbitrum: OWNER },
     });
     expect(buildDryRunBody('alice', OWNER, '0.0.123').hederaAccountId).toBe('0.0.123');
   });
@@ -41,11 +41,11 @@ describe('onboard helpers', () => {
 
   it('flattens records: addresses in chain order, then texts', () => {
     const rows = recordRows({
-      addresses: { robinhood: OWNER, ethereum: OWNER },
+      addresses: { arbitrum: OWNER, robinhood: OWNER, ethereum: OWNER },
       texts: { url: 'https://x/agent.json' },
     });
-    expect(rows.map((r) => r.key)).toEqual(['ethereum', 'robinhood', 'url']);
-    expect(rows[2]!.kind).toBe('text');
+    expect(rows.map((r) => r.key)).toEqual(['ethereum', 'robinhood', 'arbitrum', 'url']);
+    expect(rows[3]!.kind).toBe('text');
   });
 
   it('links to the ENS app and validates the factory env', () => {

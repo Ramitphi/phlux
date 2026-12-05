@@ -5,7 +5,6 @@ import {
   getChain,
   tokensFor,
   type ChainKey,
-  type DecisionRecord,
   type Decision,
   type Issuer,
   type Quote,
@@ -20,6 +19,7 @@ import { rankQuotes, type CashByChain } from '../ranking';
 import { evaluate, type PolicyLimits } from '../policy';
 import type { ReferenceSource } from '../types.local';
 import { logger } from '../logger';
+import type { VaultDecisionRecord } from '../hedera/hcs/schema';
 
 export interface PipelineRequest {
   asset: string;
@@ -33,7 +33,7 @@ export interface PipelineDeps {
   venues: () => Promise<Venue[]>;
   references: () => Promise<ReferenceSource[]>;
   /** Omit to skip HCS logging. */
-  hcs?: { dryRun: boolean; publish(topicId: string, rec: DecisionRecord): Promise<unknown> };
+  hcs?: { dryRun: boolean; publish(topicId: string, rec: VaultDecisionRecord): Promise<unknown> };
   topicId?: string;
   cash?: (vault: `0x${string}`) => Promise<CashByChain>;
   policy?: PolicyLimits;
@@ -331,7 +331,7 @@ export async function quotePipeline(
   });
   const reasons = explain(ranked, ev.reasons, ev.decision, notes);
 
-  const record: DecisionRecord = {
+  const record: VaultDecisionRecord = {
     v: 1,
     agent: deps.agentName ?? 'phlux.eth',
     ts: base.quotedAt,
@@ -352,6 +352,8 @@ export async function quotePipeline(
     ...(ev.venue ? { chain: ev.venue.quote.chain } : {}),
     reasoning: reasons.join('; '),
     txHashes: [],
+    // Ties the decision to the user's vault so their Portfolio timeline can filter it (WP-39).
+    ...(r.vault ? { vault: r.vault } : {}),
   };
   return {
     ...base,
@@ -364,7 +366,7 @@ export async function quotePipeline(
 }
 
 /** Fire-and-forget: never awaited, never throws, bounded by a timeout. */
-function logDecision(deps: PipelineDeps, record: DecisionRecord): PipelineResponse['hcs'] {
+function logDecision(deps: PipelineDeps, record: VaultDecisionRecord): PipelineResponse['hcs'] {
   const { hcs } = deps;
   if (!hcs) return { status: 'skipped' };
   const topicId = deps.topicId ?? (hcs.dryRun ? '0.0.0' : undefined);

@@ -1,6 +1,7 @@
 // Free routes for the web app (no x402), rate-limited per IP. UI_ENABLED=false → 404.
 //   POST /v1/ui/ask {text}       planner ask, notional capped at PREVIEW_MAX_NOTIONAL_USD, no HCS log
-//   GET  /v1/ui/activity?limit   newest-first HCS topic entries with HashScan links
+//   GET  /v1/ui/activity?limit&vault  newest-first HCS topic entries with HashScan links;
+//                                      `vault` keeps only decisions tagged with that vault
 //   GET  /v1/ui/policy           default policy limits + live-mode flags
 // Middleware is attached per route, never `use('*')`: /v1/ui/portfolio belongs to another plugin.
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -30,7 +31,20 @@ import { PREVIEW_MAX_NOTIONAL_USD, rateLimiter } from '../preview';
 type Env = Record<string, string | undefined>;
 
 export const uiAskBody = z.object({ text: z.string().trim().min(1).max(500) });
-const activityQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) });
+const activityQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  /** Only decisions tagged with this vault (case-insensitive). */
+  vault: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/)
+    .optional(),
+});
+
+/** Keep only decision messages whose `vault` matches (case-insensitive). */
+export function forVault(rows: TopicEntry[], vault: string): TopicEntry[] {
+  const v = vault.toLowerCase();
+  return rows.filter((e) => e.message.kind === 'decision' && e.message.vault?.toLowerCase() === v);
+}
 
 export interface UiOptions {
   env?: () => Env;
@@ -134,7 +148,10 @@ export function createUiApp(opts: UiOptions = {}): Hono {
     if (!topicId) return c.json({ network: net, topicId: null, topicUrl: null, entries: [] });
     let rows: TopicEntry[];
     try {
-      rows = await read(topicId, { network: net, limit: q.data.limit, order: 'desc' });
+      // Filtering happens after the read, so read a full mirror page when a vault is given.
+      const limit = q.data.vault ? 100 : q.data.limit;
+      rows = await read(topicId, { network: net, limit, order: 'desc' });
+      if (q.data.vault) rows = forVault(rows, q.data.vault);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ error: 'mirror_unavailable', message }, 502);

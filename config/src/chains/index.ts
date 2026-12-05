@@ -17,6 +17,21 @@ export const CHAINS: Record<ChainKey, ChainConfig> = {
 
 export const CHAIN_KEYS = Object.keys(CHAINS) as ChainKey[];
 
+/**
+ * Chains a PhluxVault is deployed on (builder decision, WP-38): the single source of truth for every
+ * vault/cash/address list. Ethereum is quote-only (no vault). Not every vault chain is `tradeable`:
+ * Arbitrum holds USDC as a rebalancing source but has no stock routes.
+ */
+export const VAULT_CHAINS = [
+  'base',
+  'robinhood',
+  'arbitrum',
+] as const satisfies readonly ChainKey[];
+export type VaultChainKey = (typeof VAULT_CHAINS)[number];
+
+export const isVaultChain = (key: ChainKey): key is VaultChainKey =>
+  (VAULT_CHAINS as readonly ChainKey[]).includes(key);
+
 export function getChain(key: ChainKey): ChainConfig {
   return CHAINS[key];
 }
