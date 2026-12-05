@@ -28,8 +28,10 @@ import {
   type EvmChainKey,
 } from './records';
 import { isLive } from '../live';
+import { mainnetLogReader, ownerNames, scanNameByOwner, type LogReader } from './owner';
 
 export * from './records';
+export * from './owner';
 
 type Env = Record<string, string | undefined>;
 
@@ -152,6 +154,8 @@ export interface EnsDeps {
   env?: Env;
   client?: EnsReader;
   wallet?: EnsWriter;
+  /** Log source for `findNameByOwner`. Default: mainnet RPC, unless a custom `client` is injected. */
+  logs?: LogReader;
 }
 
 function walletFromEnv(env: Env): EnsWriter {
@@ -221,4 +225,32 @@ export async function registerAgent(
     );
   const txHash = await wallet.sendTransaction({ to: resolver, data });
   return { ...result, live: true, signer, txHash };
+}
+
+/** Record a name we just registered (or saw) for `owner`, so lookups on this instance see it at once. */
+export const rememberName = (owner: Address, name: string) => ownerNames.set(owner, name);
+
+/**
+ * The Phlux agent name owned by `owner`, from resolver logs (survives restarts), confirmed live
+ * (`phlux.owner` must still equal `owner`). Cached in memory: hits 10 min, misses 1 min.
+ * With a custom `client` and no `logs`, no logs are scanned (tests stay offline).
+ */
+export async function findNameByOwner(owner: Address, deps: EnsDeps = {}): Promise<string | null> {
+  const cached = ownerNames.get(owner);
+  if (cached !== undefined) return cached;
+  const env = deps.env ?? process.env;
+  const logs = deps.logs ?? (deps.client ? null : mainnetLogReader(env));
+  if (!logs) return null;
+  const client = deps.client ?? mainnetClient(env);
+  const resolver =
+    (env.ENS_RESOLVER?.trim() as Address | undefined) ||
+    (await client.getEnsResolver({ name: ensParent(env) }));
+  const name = await scanNameByOwner(owner, {
+    logs,
+    resolver,
+    env,
+    ownerOf: (n) => client.getEnsText({ name: n, key: TEXT_KEYS.owner }),
+  });
+  ownerNames.set(owner, name);
+  return name;
 }

@@ -174,6 +174,19 @@ describe('accounts core', () => {
     });
   });
 
+  it('accountFor falls back to the owner → name lookup (survives cold starts)', async () => {
+    const owner = privateKeyToAccount(generatePrivateKey()).address;
+    const findName = vi.fn(async () => 'alice.phluxtrade.eth');
+    const acct = await accountFor(owner, accountDeps({ findName }));
+    expect(acct.ens).toBe('alice.phluxtrade.eth');
+    expect(findName).toHaveBeenCalledWith(owner);
+    const down = await accountFor(
+      owner,
+      accountDeps({ findName: () => Promise.reject(new Error('rpc')) }),
+    );
+    expect(down.ens).toBeUndefined();
+  });
+
   it('openAccount plans missing vaults and a dry-run ENS record set pointing at the vault', async () => {
     const owner = privateKeyToAccount(generatePrivateKey()).address;
     const client = {
