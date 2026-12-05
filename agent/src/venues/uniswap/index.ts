@@ -1,4 +1,5 @@
-// Uniswap Trading API venue (WP-11): quotes + swap calldata on Ethereum, Base and Robinhood Chain.
+// Uniswap Trading API venue (WP-11): quotes + swap calldata on Ethereum, Base and Robinhood Chain
+// (Arbitrum wired in WP-38, quoted only once it is `tradeable`).
 // API reference: https://api-docs.uniswap.org/api-reference/swapping/quote
 import type { ChainKey, Quote, TxRequest, Venue } from '@phlux/config';
 import { PROXY_PLACEHOLDER } from '../../env';
