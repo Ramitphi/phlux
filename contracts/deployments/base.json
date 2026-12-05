@@ -1,10 +1,11 @@
 {
   "chainId": 8453,
   "commit": null,
-  "admin": null,
-  "factory": null,
-  "factoryTx": null,
-  "configTx": null,
-  "deployedAt": null,
+  "admin": "0x9f90F409384F5c6b49537D4A6d5bD277b1C0f967",
+  "factory": "0x29280D2DB68C4Ed9087C1f5DA64876c030A01199",
+  "factoryTx": "0xa46a83d21302a56ac033922d5d601b467437ea5e3355f28e4d6894d3b3b9384c",
+  "configTx": "0x0eec1dfb22f4da2c6c02e0a82f3f6bd30a1aa103cbd3488a3a873dd259a48ba5",
+  "block": 66500072,
+  "deployedAt": "2026-12-05",
   "vaults": {}
 }
