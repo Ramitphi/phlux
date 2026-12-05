@@ -27,6 +27,14 @@ export interface PolicyLimits extends PolicyConfig {
   refMaxAgeSec?: number;
   /** Max premium (buy) / discount (sell) vs reference; default 100 bps. */
   maxPremiumBps?: number;
+  /**
+   * Trade tokenized stocks on-chain while the US market is closed (nights, weekends). The premium
+   * check still runs against the last close, and the reference may be up to `closedRefMaxAgeSec` old.
+   * Default false: MARKET_CLOSED defers the trade.
+   */
+  allowMarketClosed?: boolean;
+  /** Max reference age while the market is closed and `allowMarketClosed` is on; default 72 h (a weekend). */
+  closedRefMaxAgeSec?: number;
 }
 
 export interface TradeIntent {
