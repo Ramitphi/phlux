@@ -190,8 +190,9 @@ describe('accounts core', () => {
       ['arbitrum', 'sign'],
     ]);
     expect(r.agent).toEqual({ address: AGENT, source: 'config' });
-    expect(r.ens).toMatchObject({ name: 'bot-one.phluxtrade.eth', live: false });
+    expect(r.ens).toMatchObject({ status: 'dry-run', name: 'bot-one.phluxtrade.eth', live: false });
     expect((r.ens as { records: { addresses: object } }).records.addresses).toEqual({
+      ethereum: owner,
       base: VAULT,
       robinhood: VAULT,
       arbitrum: VAULT,

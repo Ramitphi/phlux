@@ -4,6 +4,8 @@
 import type { Address } from 'viem';
 import type { ChainKey, Side } from '@phlux/config';
 import {
+  EnsError,
+  agentName,
   buildRecords,
   ensParent,
   registerAgent,
@@ -12,6 +14,7 @@ import {
   type EnsDeps,
   type RegisterResult,
 } from '../ens';
+import { RegistrationLimiter, maxPerDay } from '../ens/limits';
 import { quotePipeline, type PipelineDeps, type PipelineResponse } from '../pipeline';
 import { parseIntent, type Llm } from '../planner';
 import {
@@ -43,7 +46,21 @@ export interface AccountDeps {
   /** owner (lowercase) → handle opened through this instance. In-memory hint; ENS is the source of truth. */
   handles?: Map<string, string>;
   baseUrl?: string;
+  /** Gas guard for live ENS registrations (1 per owner per day + ENS_MAX_REGISTRATIONS_PER_DAY). */
+  ensLimiter?: RegistrationLimiter;
 }
+
+/** ENS outcome of opening an account with a handle. Never fails the account call. */
+export type OpenEns = {
+  status: 'sent' | 'dry-run' | 'taken' | 'limited' | 'error';
+  name?: string;
+  txHash?: string;
+  txUrl?: string;
+  ensUrl?: string;
+  message?: string;
+  /** Present for dry runs and live sends: the records written (or that would be). */
+  records?: unknown;
+} & Partial<RegisterResult>;
 
 const NONE = Object.fromEntries(VAULT_CHAINS.map((c) => [c, false])) as Record<VaultChain, boolean>;
 
@@ -80,13 +97,72 @@ export interface OpenResult {
   vaults: CreateVaultPlan[];
   /** Agent key written into new vaults, or null with a warning when none is configured. */
   agent: { address: string; source: string } | { address: null; warning: string };
-  /** Always a dry run here: live ENS writes stay behind the admin route (POST /v1/agents). */
-  ens?: (RegisterResult & { records: unknown }) | { error: string; message: string };
+  /** `<handle>.phluxtrade.eth`: registered live with the agent key when ENS_REGISTER_LIVE=true, else a dry run. */
+  ens?: OpenEns;
+}
+
+const limiters = new WeakMap<AccountDeps, RegistrationLimiter>();
+
+/**
+ * Register `<handle>.<parent>` for `owner`, pointing base/robinhood/arbitrum at the vault (deterministic,
+ * so it is fine before the createVault tx is mined) and ethereum at the owner. Live (agent key pays gas)
+ * when ENS_REGISTER_LIVE=true, behind the gas guard; else a dry run. Errors become a status, never a throw.
+ */
+async function openEns(
+  owner: Address,
+  handle: string,
+  vault: Address | null,
+  deps: AccountDeps,
+  baseUrl?: string,
+): Promise<OpenEns> {
+  const env = deps.ens?.env ?? process.env;
+  const parent = ensParent(env);
+  const name = agentName(handle, parent);
+  const addresses: Record<string, Address> = { ethereum: owner };
+  if (vault) for (const c of VAULT_CHAINS) addresses[c] = vault;
+  const records = buildRecords(
+    { handle, owner, baseUrl: deps.baseUrl ?? baseUrl ?? 'https://phlux.app', addresses },
+    parent,
+  );
+  const live = env.ENS_REGISTER_LIVE === 'true';
+  let limiter: RegistrationLimiter | undefined;
+  if (live) {
+    limiter = deps.ensLimiter ?? limiters.get(deps);
+    if (!limiter) limiters.set(deps, (limiter = new RegistrationLimiter(maxPerDay(env))));
+    const hit = limiter.reserve(owner);
+    if (hit)
+      return {
+        status: 'limited',
+        name,
+        message:
+          hit === 'owner'
+            ? 'one live ENS registration per owner per day'
+            : 'daily ENS registration budget used up; try tomorrow',
+      };
+  }
+  try {
+    const tx = await registerAgent({ handle, owner, records, dryRun: !live }, deps.ens);
+    deps.handles?.set(owner.toLowerCase(), handle);
+    if (!tx.live || !tx.txHash) return { status: 'dry-run', ...tx, records };
+    return {
+      status: 'sent',
+      name: tx.name,
+      txHash: tx.txHash,
+      txUrl: `https://etherscan.io/tx/${tx.txHash}`,
+      ensUrl: `https://app.ens.domains/${tx.name}`,
+      records,
+    };
+  } catch (e) {
+    limiter?.release(owner);
+    const message = e instanceof Error ? e.message : String(e);
+    if (e instanceof EnsError && e.code === 'name_taken') return { status: 'taken', name, message };
+    return { status: 'error', name, message };
+  }
 }
 
 export async function openAccount(
   owner: Address,
-  opts: { handle?: string; chains?: readonly VaultChain[] },
+  opts: { handle?: string; chains?: readonly VaultChain[]; baseUrl?: string },
   deps: AccountDeps,
 ): Promise<OpenResult> {
   const account = await accountFor(owner, deps);
@@ -99,27 +175,7 @@ export async function openAccount(
         warning: 'no Phlux agent address: set PHLUX_AGENT_ADDRESS or AGENT_PRIVATE_KEY',
       };
   const out: OpenResult = { account, vaults, agent };
-  if (opts.handle) {
-    const parent = ensParent(deps.ens?.env);
-    const addresses = account.vault
-      ? Object.fromEntries(chains.map((c) => [c, account.vault]))
-      : {};
-    const records = buildRecords(
-      { handle: opts.handle, owner, baseUrl: deps.baseUrl ?? 'https://phlux.app', addresses },
-      parent,
-    );
-    try {
-      const tx = await registerAgent(
-        { handle: opts.handle, owner, records, dryRun: true },
-        deps.ens,
-      );
-      out.ens = { ...tx, records };
-      deps.handles?.set(owner.toLowerCase(), opts.handle);
-    } catch (e) {
-      const code = (e as { code?: string }).code ?? 'ens_unavailable';
-      out.ens = { error: code, message: e instanceof Error ? e.message : String(e) };
-    }
-  }
+  if (opts.handle) out.ens = await openEns(owner, opts.handle, account.vault, deps, opts.baseUrl);
   return out;
 }
 

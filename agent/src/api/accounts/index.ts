@@ -14,6 +14,8 @@ import type { PipelineDeps } from '../../pipeline';
 import { defaultDeps } from '../../pipeline/defaults';
 import type { Llm } from '../../planner';
 import { tradeExecutor } from './execute';
+import { baseUrlFor } from '../agents';
+import { RegistrationLimiter, maxPerDay } from '../../ens/limits';
 import {
   AuthError,
   IntentError,
@@ -124,6 +126,7 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
       chain: rpcVaultClient(),
       handles,
       baseUrl: process.env.PUBLIC_BASE_URL,
+      ensLimiter: new RegistrationLimiter(maxPerDay(process.env)),
     });
   const pipeline = opts.pipeline ?? (() => defaultDeps());
   const nonces = opts.nonces ?? new NonceStore();
@@ -192,7 +195,12 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
     async (c) => {
       const body = c.get('body') as z.infer<typeof openBody>;
       return c.json(
-        await openAccount(c.get('owner'), { handle: body.handle, chains: body.chains }, deps()),
+        await openAccount(
+          c.get('owner'),
+          // ENS records use https on Vercel when PUBLIC_BASE_URL is unset.
+          { handle: body.handle, chains: body.chains, baseUrl: baseUrlFor(c, process.env) },
+          deps(),
+        ),
       );
     },
   );
