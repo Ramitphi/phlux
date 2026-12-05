@@ -7,7 +7,13 @@ import {
   type AccountsRouteOptions,
 } from '../../src/api/accounts';
 import { paymentOptions } from '../../src/payments/options';
-import { decode402, paymentHeader, stubFacilitator } from '../payments/stub';
+import {
+  decode402,
+  paymentHeader,
+  paymentHeaderFor,
+  stubEvmFacilitator,
+  stubFacilitator,
+} from '../payments/stub';
 import { NOW, VAULT, accountDeps, pipelineDeps, signed } from './helpers';
 
 const PAYER = '0.0.4242';
@@ -121,30 +127,28 @@ describe('/v1/accounts', () => {
     expect(stub.calls.settle).toBe(1); // the refused request is not settled
   });
 
-  it('prefers c.get("payerNetwork") set by paid() over the header', async () => {
-    const { Hono } = await import('hono');
-    const app = new Hono<{ Variables: { payerNetwork: string } }>();
-    app.use(async (c, next) => {
-      c.set('payerNetwork', 'eip155:8453');
-      await next();
-    });
+  it('real Base rail via paid(): payerNetwork eip155 → payer is the owner', async () => {
+    const PAYTO_EVM = '0x2222222222222222222222222222222222222222';
     const evmPayer = privateKeyToAccount(generatePrivateKey()).address;
-    const stub = stubFacilitator(evmPayer);
-    app.route(
-      '/',
-      createAccountsApp({
-        deps: () => accountDeps(),
-        evmAlias: async () => null, // would fail if the Hedera path were taken
-        now: () => NOW,
-        payment: {
-          options: paymentOptions('testnet'),
-          facilitators: [stub.client],
-          payTo: () => '0.0.1001',
-        },
-      }),
-    );
-    const res = await paidPost(app as never, '/', {});
+    const hedera = stubFacilitator('0.0.4242');
+    const evm = stubEvmFacilitator(evmPayer.toLowerCase(), ['eip155:84532']);
+    const app = createAccountsApp({
+      deps: () => accountDeps(),
+      evmAlias: async () => null, // the Hedera path would answer 401
+      now: () => NOW,
+      payment: {
+        options: paymentOptions('testnet', { X402_PAYTO_EVM_ADDRESS: PAYTO_EVM }),
+        facilitators: [hedera.client, evm.client],
+        payTo: (o) => (o.payTo === 'evm' ? PAYTO_EVM : '0.0.1001'),
+      },
+    });
+    const first = await app.request('/', post({}));
+    expect(first.status).toBe(402);
+    const header = paymentHeaderFor(decode402(first), 'eip155:84532');
+    const res = await app.request('/', post({}, { 'payment-signature': header }));
     expect(res.status).toBe(200);
+    expect(((await res.json()) as { account: { owner: string } }).account.owner).toBe(evmPayer);
+    expect(evm.calls.settle).toBe(1);
   });
 
   it('paymentNetwork reads accepted.network from the payment header', async () => {
