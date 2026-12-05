@@ -1,5 +1,5 @@
-// Portfolio reader (WP-34): EVM (Ethereum, Base, Robinhood) + Hedera balances, priced per request.
-import { CHAIN_KEYS, getChain, type ChainKey } from '@phlux/config';
+// Portfolio reader (WP-34): EVM vault chains (Base, Robinhood, Arbitrum) + Hedera balances, priced per request.
+import { VAULT_CHAINS, type ChainKey } from '@phlux/config';
 import type { Address } from 'viem';
 import { referencePrice } from '../reference/crosscheck';
 import { loadReferenceSources } from '../registry';
@@ -24,9 +24,8 @@ export interface PortfolioDeps {
   timeoutMs?: number;
 }
 
-/** EVM chains to scan: tradeable EVM chains in config (Ethereum, Base, Robinhood). */
-export const evmChains = (): ChainKey[] =>
-  CHAIN_KEYS.filter((c) => getChain(c).kind === 'evm' && getChain(c).tradeable);
+/** EVM chains to scan: the vault chains from config (Ethereum is quote-only, no vault). */
+export const evmChains = (): ChainKey[] => [...VAULT_CHAINS];
 
 const errMsg = (e: unknown) =>
   e instanceof Error

@@ -5,7 +5,14 @@
 import { z } from 'zod';
 import type { ChainKey, DecisionRecord, VenueKind } from '@phlux/config';
 
-const chain = z.enum(['ethereum', 'base', 'robinhood', 'hedera', 'solana'] satisfies ChainKey[]);
+const chain = z.enum([
+  'ethereum',
+  'base',
+  'robinhood',
+  'arbitrum',
+  'hedera',
+  'solana',
+] satisfies ChainKey[]);
 const venue = z.enum(['uniswap', 'sodax', 'aerodrome', 'jupiter'] satisfies VenueKind[]);
 
 export const decisionRecordSchema = z.object({
@@ -38,7 +45,10 @@ export const ledgerEntrySchema = z.object({
   ref: z.string().min(1),
 });
 
-export const hcsMessageSchema = z.discriminatedUnion('kind', [decisionMessageSchema, ledgerEntrySchema]);
+export const hcsMessageSchema = z.discriminatedUnion('kind', [
+  decisionMessageSchema,
+  ledgerEntrySchema,
+]);
 
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
 export type HcsMessage = z.infer<typeof hcsMessageSchema>;
