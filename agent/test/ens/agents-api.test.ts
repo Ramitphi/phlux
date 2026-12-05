@@ -35,6 +35,44 @@ describe('/v1/agents', () => {
     expect((await app.request('/bob')).status).toBe(404);
   });
 
+  it('GET adds what the profile page needs: handle, owner, vault', async () => {
+    const owner = '0x02f9be9D8844aFe421fE622025956340963E7a22';
+    const vault = '0x23827F11B22d74e849D0835a0cB043Ef2fBe7F77';
+    const resolve = async (): Promise<ResolvedAgent> => ({
+      name: 'alice.phluxtrade.eth',
+      found: true,
+      addresses: { ethereum: owner, base: vault, robinhood: vault },
+      texts: { 'phlux.owner': owner, url: 'https://phlux-kappa.vercel.app/alice' },
+    });
+    const res = await createAgentsApp({ env: {}, resolve }).request('/alice');
+    expect(await res.json()).toMatchObject({
+      name: 'alice.phluxtrade.eth',
+      handle: 'alice',
+      owner,
+      vault,
+      addresses: { ethereum: owner, base: vault, robinhood: vault },
+      texts: { url: 'https://phlux-kappa.vercel.app/alice' },
+    });
+  });
+
+  it('GET /by-owner/:owner -> { name } | 404 | 400', async () => {
+    const owner = '0x02f9be9D8844aFe421fE622025956340963E7a22';
+    const findName = vi.fn(async (o: string) =>
+      o.toLowerCase() === owner.toLowerCase() ? 'alice.phluxtrade.eth' : null,
+    );
+    const app = createAgentsApp({ env: {}, findName });
+    const ok = await app.request(`/by-owner/${owner}`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ name: 'alice.phluxtrade.eth' });
+    expect((await app.request(`/by-owner/0x${'1'.repeat(40)}`)).status).toBe(404);
+    expect((await app.request('/by-owner/nope')).status).toBe(400);
+    const down = createAgentsApp({
+      env: {},
+      findName: async () => Promise.reject(new Error('rpc')),
+    });
+    expect((await down.request(`/by-owner/${owner}`)).status).toBe(502);
+  });
+
   it('POST validates the body', async () => {
     const res = await createAgentsApp({ env: {}, vaultOf }).request(
       '/',
