@@ -1,0 +1,10 @@
+{
+  "name": "spike-wp-38-arbitrum",
+  "private": true,
+  "type": "module",
+  "description": "WP-38: are GOOGL/AAPL/NVDA/TSLA stock tokens tradeable on Uniswap on Arbitrum One?",
+  "scripts": {
+    "quotes": "NODE_USE_ENV_PROXY=1 node src/quotes.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

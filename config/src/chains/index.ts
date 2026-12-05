@@ -1,4 +1,5 @@
 import type { ChainConfig, ChainKey } from '../types';
+import { arbitrum } from './arbitrum';
 import { base } from './base';
 import { ethereum } from './ethereum';
 import { hedera } from './hedera';
@@ -9,6 +10,7 @@ export const CHAINS: Record<ChainKey, ChainConfig> = {
   ethereum,
   base,
   robinhood,
+  arbitrum,
   hedera,
   solana,
 };
