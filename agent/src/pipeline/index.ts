@@ -86,6 +86,9 @@ export const DEFAULT_POLICY: PolicyLimits = {
   // Chainlink equity feeds push on 0.5% deviation or a 24 h heartbeat (config/src/feeds.ts), so an
   // hour-old round is normal; the policy module's 120 s default would always answer `wait`.
   refMaxAgeSec: 86_400,
+  // Tokenized stocks trade on-chain 24/7. POLICY_ALLOW_MARKET_CLOSED=true lets the agent trade on
+  // nights/weekends against the last close (premium check still applies); unset = wait for the open.
+  allowMarketClosed: process.env.POLICY_ALLOW_MARKET_CLOSED === 'true',
 };
 
 export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {

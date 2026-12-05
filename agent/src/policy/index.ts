@@ -7,7 +7,13 @@ export * from './types';
 
 const SECONDS_PER_DAY = 86_400;
 const USDC_DECIMALS = 6;
-const DEFAULTS = { maxRefDivergenceBps: 50, refMaxAgeSec: 120, maxPremiumBps: 100, dailyBridgeCapUsdc: 0 };
+const DEFAULTS = {
+  maxRefDivergenceBps: 50,
+  refMaxAgeSec: 120,
+  maxPremiumBps: 100,
+  dailyBridgeCapUsdc: 0,
+  closedRefMaxAgeSec: 72 * 3_600,
+};
 
 const HARD: Violation[] = ['PAUSED', 'ASSET_NOT_ALLOWED', 'ISSUER_NOT_ALLOWED'];
 const CAP: Violation[] = ['OVER_TRADE_CAP', 'OVER_DAILY_CAP'];
@@ -84,8 +90,11 @@ export function evaluate(input: EvaluateInput): Evaluation {
     reasons.push('no venue quotes available');
   }
 
-  // Reference.
-  const stale = reference.filter((r) => ageSec(r.updatedAt, now) > lim.refMaxAgeSec);
+  // Reference. Off-hours trading (allowMarketClosed) accepts the last close as the reference.
+  const marketClosed = reference.some((r) => r.marketOpen === false);
+  const offHours = marketClosed && policy.allowMarketClosed === true;
+  const refMaxAge = offHours ? Math.max(lim.refMaxAgeSec, lim.closedRefMaxAgeSec) : lim.refMaxAgeSec;
+  const stale = reference.filter((r) => ageSec(r.updatedAt, now) > refMaxAge);
   if (reference.length === 0 || stale.length > 0) {
     flag('REF_STALE', reference.length === 0 ? 'no reference price' : `stale: ${stale.map((r) => r.source).join(', ')}`);
   }
@@ -95,7 +104,8 @@ export function evaluate(input: EvaluateInput): Evaluation {
     const divBps = ((Math.max(...px) - lo) / lo) * 10_000;
     if (divBps > lim.maxRefDivergenceBps) flag('REF_DIVERGENT', `${divBps.toFixed(1)} bps > ${lim.maxRefDivergenceBps} bps`);
   }
-  if (reference.some((r) => r.marketOpen === false)) flag('MARKET_CLOSED', 'reference reports market closed');
+  if (offHours) reasons.push('market closed: trading on-chain against the last close (allowed by policy)');
+  else if (marketClosed) flag('MARKET_CLOSED', 'reference reports market closed');
 
   let decision: Decision;
   if (violations.some((v) => HARD.includes(v))) decision = 'reject';

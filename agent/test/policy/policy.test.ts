@@ -86,6 +86,37 @@ describe('policy.evaluate', () => {
     expect(r).toMatchObject({ decision: 'escalate', violations: ['MARKET_CLOSED'] });
   });
 
+  describe('allowMarketClosed (off-hours trading)', () => {
+    const closed = (o: Partial<ReferencePrice> = {}) => [ref('chainlink', 100, { marketOpen: false, ...o })];
+    const withPolicy = (extra: object, o: Partial<EvaluateInput>) => {
+      const b = base(o);
+      return { ...b, policy: { ...b.policy, ...extra } };
+    };
+
+    it('executes while the market is closed and notes why', () => {
+      const r = evaluate(withPolicy({ allowMarketClosed: true }, { reference: closed() }));
+      expect(r).toMatchObject({ decision: 'execute', violations: [] });
+      expect(r.reasons.join(' ')).toMatch(/market closed/);
+    });
+
+    it('accepts a weekend-old reference (up to 72 h) when off-hours trading is on', () => {
+      const r = evaluate(withPolicy({ allowMarketClosed: true }, { reference: closed({ updatedAt: ago(44 * 3600) }) }));
+      expect(r.decision).toBe('execute');
+      const old = evaluate(withPolicy({ allowMarketClosed: true }, { reference: closed({ updatedAt: ago(73 * 3600) }) }));
+      expect(old.violations).toEqual(['REF_STALE']);
+    });
+
+    it('still applies the premium check against the last close', () => {
+      const r = evaluate(withPolicy({ allowMarketClosed: true }, { reference: closed(), ranked: [venue({ premiumBps: 150 })] }));
+      expect(r).toMatchObject({ decision: 'wait', violations: ['PREMIUM_TOO_HIGH'] });
+    });
+
+    it('keeps the normal reference age while the market is open', () => {
+      const r = evaluate(withPolicy({ allowMarketClosed: true }, { reference: [ref('chainlink', 100, { updatedAt: ago(121) })] }));
+      expect(r.violations).toEqual(['REF_STALE']);
+    });
+  });
+
   it('evaluates the best-ranked venue regardless of array order', () => {
     const r = evaluate(base({ ranked: [venue({ rank: 2, premiumBps: 500 }), venue({ rank: 1 })] }));
     expect(r.decision).toBe('execute');
