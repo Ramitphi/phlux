@@ -113,7 +113,12 @@ export function pickOpenTx(res: unknown, chain: ChainKey): UnsignedTx | null {
   const r = (res ?? {}) as { txs?: unknown; vaults?: unknown };
   for (const list of [r.txs, r.vaults]) {
     if (!Array.isArray(list)) continue;
-    const hit = list.find((t) => isTx(t) && (t as UnsignedTx).chain === chain) as
+    const hit = list.find(
+      (t) =>
+        isTx(t) &&
+        (t as UnsignedTx).chain === chain &&
+        (t as { status?: string }).status !== 'exists',
+    ) as
       | UnsignedTx
       | undefined;
     if (hit) return { ...hit, chainId: hit.chainId ?? getChain(chain).chainId! };
@@ -293,7 +298,7 @@ export function createBuyClient(baseUrl = '', fetchImpl: typeof fetch = (...a) =
     account: (owner: Address) => call<Account>(`/v1/accounts/${owner}`),
     open: (auth: OwnerAuth, chains: ChainKey[]) => post<unknown>('/v1/accounts', { auth, chains }),
     intent: (owner: Address, body: { asset: string; notionalUsd: number; auth: OwnerAuth }) =>
-      post<{ decision?: string; execution?: unknown }>(`/v1/accounts/${owner}/intents`, {
+      post<{ decision?: string; execution?: unknown; pipeline?: { reasons?: string[] } }>(`/v1/accounts/${owner}/intents`, {
         ...body,
         side: 'buy',
       }),

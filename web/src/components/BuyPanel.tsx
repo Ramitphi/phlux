@@ -202,7 +202,10 @@ export function BuyPanel(p: { chain: ChainKey; asset: string; notionalUsd: numbe
       setResult(null);
       const auth = await sign('intent');
       const res = await buyApi.intent(owner, { asset: p.asset, notionalUsd: p.notionalUsd, auth });
-      setResult({ copy: resultCopy(res.execution, p.chain), decision: res.decision });
+      const copy = resultCopy(res.execution, p.chain);
+      // Not executed (e.g. wait: MARKET_CLOSED): show the policy reasons too.
+      const why = res.decision !== 'execute' ? (res.pipeline?.reasons ?? []) : [];
+      setResult({ copy: { ...copy, lines: [...copy.lines, ...why] }, decision: res.decision });
     });
 
   const shortfall = bal.data !== undefined && bal.data < need ? need - bal.data : 0n;

@@ -79,6 +79,8 @@ describe('transactions', () => {
     expect(pickOpenTx({ vaults: [{ chain: 'base', status: 'dry-run', to: VAULT_FACTORY, data: '0xab' }] }, 'base')?.chainId).toBe(8453);
     expect(pickOpenTx({ vaults: [{ chain: 'base', status: 'exists' }] }, 'base')).toBeNull();
     expect(pickOpenTx({ txs: [tx] }, 'robinhood')).toBeNull();
+    expect(pickOpenTx({ vaults: [{ ...tx, status: 'exists' }] }, 'base')).toBeNull();
+    expect(pickOpenTx({ vaults: [{ ...tx, status: 'sign', from: VAULT }] }, 'base')?.to).toBe(VAULT_FACTORY);
     expect(pickOpenTx(null, 'base')).toBeNull();
   });
   it('createVaultTx encodes createVault(owner, agent) on the factory', () => {
