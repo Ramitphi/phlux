@@ -1,39 +1,32 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useAccount, useReadContract } from 'wagmi';
+import { useAccount } from 'wagmi';
+import { useQuery } from '@tanstack/react-query';
+import { OnboardRegister } from '@/components/OnboardRegister';
+import { OnboardVault } from '@/components/OnboardVault';
 import { WalletButton } from '@/components/WalletButton';
+import { buyApi } from '@/lib/buy';
 import { ensFor, isValidHandle } from '@/lib/ens';
 import {
-  buildDryRunBody,
   checkAvailability,
   ensAppLink,
   explainError,
   previewAgent,
   readHederaAccount,
   recordRows,
-  vaultFactory,
   type Availability,
   type DryRunResult,
 } from '@/lib/onboard';
+import { buildVaultDryRunBody } from '@/lib/onboard-live';
 import { agentApiBase, fetchUiPolicy, type UiPolicy } from '@/lib/policy';
-import { WEB_CHAINS } from '@/lib/wagmi';
 
 const API = agentApiBase();
-const FACTORY = vaultFactory();
-// Assumed factory view (contracts/src/PhluxVaultFactory.sol not on main yet).
-const PREDICT_ABI = [
-  {
-    type: 'function',
-    name: 'predictVault',
-    stateMutability: 'view',
-    inputs: [{ name: 'owner', type: 'address' }],
-    outputs: [{ type: 'address' }],
-  },
-] as const;
 
 type Check =
-  { state: 'idle' | 'checking' } | { state: Availability } | { state: 'error'; msg: string };
+  | { state: 'idle' | 'checking' }
+  | { state: Availability }
+  | { state: 'error'; msg: string };
 
 function Step(props: { n: number; title: string; done?: boolean; children: React.ReactNode }) {
   return (
@@ -51,21 +44,6 @@ function Step(props: { n: number; title: string; done?: boolean; children: React
   );
 }
 
-function VaultLine({ owner }: { owner: `0x${string}` }) {
-  const { data, error, isLoading } = useReadContract({
-    address: FACTORY ?? undefined,
-    abi: PREDICT_ABI,
-    functionName: 'predictVault',
-    args: [owner],
-    chainId: WEB_CHAINS[0].id,
-    query: { enabled: !!FACTORY },
-  });
-  if (!FACTORY) return <span className="text-muted">vault deployment coming soon</span>;
-  if (isLoading) return <span className="text-muted">predicting…</span>;
-  if (error) return <span className="text-reject">could not predict vault</span>;
-  return <span className="font-mono">{data}</span>;
-}
-
 export default function OnboardPage() {
   const { address, isConnected } = useAccount();
   const [handle, setHandle] = useState('');
@@ -75,6 +53,14 @@ export default function OnboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const valid = isValidHandle(handle);
+  // Same query key as BuyPanel, so both pages share the cached account.
+  const acct = useQuery({
+    queryKey: ['phlux-account', address],
+    queryFn: () => buyApi.account(address!),
+    enabled: !!address && !!API,
+  });
+  const vault = acct.data?.vault ?? null;
+  const hedera = readHederaAccount(typeof window === 'undefined' ? undefined : localStorage);
 
   useEffect(() => {
     if (API) fetchUiPolicy(API).then(setPolicy, () => setPolicy(null));
@@ -104,8 +90,7 @@ export default function OnboardPage() {
     setError(null);
     setBusy(true);
     try {
-      const hedera = readHederaAccount(typeof window === 'undefined' ? undefined : localStorage);
-      setPreview(await previewAgent(API, buildDryRunBody(handle, address, hedera)));
+      setPreview(await previewAgent(API, buildVaultDryRunBody(handle, address, vault, hedera)));
     } catch (e) {
       setError(explainError(e));
     } finally {
@@ -131,7 +116,19 @@ export default function OnboardPage() {
         {isConnected ? <p className="font-mono text-sm text-muted">{address}</p> : <WalletButton />}
       </Step>
 
-      <Step n={2} title="Choose a handle" done={check.state === 'available'}>
+      {address && API && (
+        <Step n={2} title="Your vault" done={acct.data?.deployed.base === true}>
+          <OnboardVault
+            owner={address}
+            account={acct.data}
+            loading={acct.isLoading}
+            error={acct.error ? `Could not load your vault: ${acct.error.message}` : null}
+            refetch={acct.refetch}
+          />
+        </Step>
+      )}
+
+      <Step n={3} title="Choose a handle" done={check.state === 'available'}>
         <div className="flex items-center border border-line bg-bg font-mono text-sm focus-within:border-muted">
           <input
             value={handle}
@@ -157,7 +154,7 @@ export default function OnboardPage() {
         </p>
       </Step>
 
-      <Step n={3} title="Preview my agent" done={!!preview}>
+      <Step n={4} title="Preview my agent" done={!!preview}>
         <button
           onClick={runPreview}
           disabled={!address || check.state !== 'available' || busy}
@@ -178,10 +175,6 @@ export default function OnboardPage() {
               >
                 {preview.name} ↗
               </a>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-muted">Vault (all chains)</span>
-              <VaultLine owner={address} />
             </div>
             <div>
               <p className="mb-1 text-muted">Records that will be written</p>
@@ -208,14 +201,26 @@ export default function OnboardPage() {
                 <dd className="font-mono">{preview.calls}</dd>
               </div>
             </dl>
-            <p className=" border border-line p-3 text-xs text-muted">
-              This is a dry run: nothing was written. Live registration is switched on by the
-              operator — currently{' '}
-              <strong className={policy?.live.ensRegister ? 'text-accent-ink' : 'text-warn'}>
-                {policy ? (policy.live.ensRegister ? 'ON' : 'OFF') : 'unknown'}
-              </strong>
-              .
-            </p>
+            {policy?.live.ensRegister && API ? (
+              <OnboardRegister
+                api={API}
+                handle={handle}
+                owner={address}
+                vault={vault}
+                hederaAccountId={hedera}
+                liveOn
+                previewed
+              />
+            ) : (
+              <p className=" border border-line p-3 text-xs text-muted">
+                This is a dry run: nothing was written. Live registration is switched on by the
+                operator — currently{' '}
+                <strong className={policy?.live.ensRegister ? 'text-accent-ink' : 'text-warn'}>
+                  {policy ? (policy.live.ensRegister ? 'ON' : 'OFF') : 'unknown'}
+                </strong>
+                .
+              </p>
+            )}
           </div>
         )}
       </Step>
