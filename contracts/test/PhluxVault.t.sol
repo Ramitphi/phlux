@@ -6,6 +6,9 @@ import {PhluxVault} from "../src/PhluxVault.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
 import {MockRouter} from "./mocks/MockRouter.sol";
 import {ReentrantRouter} from "./mocks/ReentrantRouter.sol";
+import {MockPermit2} from "./mocks/MockPermit2.sol";
+import {MockPermit2Router} from "./mocks/MockPermit2Router.sol";
+import {MockBridge} from "./mocks/MockBridge.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 contract PhluxVaultTest is Test {
@@ -16,7 +19,7 @@ contract PhluxVaultTest is Test {
 
     address owner = makeAddr("owner");
     address agent = makeAddr("agent");
-    address permit2 = makeAddr("permit2");
+    address permit2;
 
     uint256 constant USDC = 1e6;
     uint256 constant MAX_TRADE = 1_000 * USDC;
@@ -27,6 +30,7 @@ contract PhluxVaultTest is Test {
         vm.warp(1_765_000_000);
         usdc = new MockERC20("USD Coin", "USDC", 6);
         stock = new MockERC20("Stock", "STK", 18);
+        permit2 = address(new MockPermit2());
         router = new MockRouter(1e30); // 1 USDC unit (1e-6) -> 1e12 stock units: 1 USDC = 1 STK
         vault = _deploy(address(router));
         usdc.mint(address(vault), 10_000 * USDC);
@@ -184,6 +188,75 @@ contract PhluxVaultTest is Test {
         vm.prank(address(evil));
         vm.expectRevert(abi.encodeWithSelector(PhluxVault.CallFailed.selector, inner));
         v.execute(address(evil), address(evil), data, address(usdc), 100 * USDC, address(stock), 0);
+    }
+
+    // ------------------------------------------------------------ permit2
+
+    function _permit2Router() internal returns (MockPermit2Router pr) {
+        pr = new MockPermit2Router(MockPermit2(permit2), 1e30);
+        vm.prank(owner);
+        vault.setAllowedTarget(address(pr), true);
+    }
+
+    function test_execute_viaPermit2_happyPathAndReset() public {
+        MockPermit2Router pr = _permit2Router();
+        bytes memory data = abi.encodeCall(MockPermit2Router.swap, (address(usdc), address(stock), 100 * USDC));
+        vm.prank(agent);
+        uint256 out = vault.execute(address(pr), permit2, data, address(usdc), 100 * USDC, address(stock), 100e18);
+        assertEq(out, 100e18);
+        assertEq(usdc.allowance(address(vault), permit2), 0);
+        (uint160 amount,,) = MockPermit2(permit2).allowance(address(vault), address(usdc), address(pr));
+        assertEq(amount, 0);
+    }
+
+    function test_execute_viaPermit2_stillCapped() public {
+        MockPermit2Router pr = _permit2Router();
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.TradeCapExceeded.selector, MAX_TRADE + 1, MAX_TRADE));
+        vault.execute(address(pr), permit2, "", address(usdc), MAX_TRADE + 1, address(stock), 0);
+    }
+
+    // ------------------------------------------------------------ bridge
+
+    function _bridge(MockBridge b, uint256 amount) internal {
+        bytes memory data = abi.encodeCall(MockBridge.bridge, (address(usdc), amount, 56, address(vault)));
+        vm.prank(agent);
+        vault.bridgeCash(address(b), data, amount);
+    }
+
+    function test_bridgeCash_happyPathCapAndReset() public {
+        MockBridge b = new MockBridge();
+        vm.prank(owner);
+        vault.setAllowedTarget(address(b), true);
+
+        _bridge(b, 300 * USDC);
+        assertEq(usdc.balanceOf(address(b)), 300 * USDC);
+        assertEq(usdc.allowance(address(vault), address(b)), 0);
+
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.BridgeCapExceeded.selector, 600 * USDC, BRIDGE_CAP));
+        _bridge(b, 300 * USDC);
+
+        vm.warp(block.timestamp + 1 days);
+        _bridge(b, 300 * USDC);
+    }
+
+    function test_bridgeCash_guards() public {
+        MockBridge b = new MockBridge();
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PhluxVault.TargetNotAllowed.selector, address(b)));
+        vault.bridgeCash(address(b), "", 1);
+
+        vm.prank(owner);
+        vm.expectRevert(PhluxVault.NotAgent.selector);
+        vault.bridgeCash(address(b), "", 1);
+
+        vm.startPrank(owner);
+        vault.setAllowedTarget(address(b), true);
+        vault.pause();
+        vm.stopPrank();
+        vm.prank(agent);
+        vm.expectRevert(PhluxVault.IsPaused.selector);
+        vault.bridgeCash(address(b), "", 1);
     }
 
     // ------------------------------------------------------------ withdraw + admin

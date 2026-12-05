@@ -4,6 +4,8 @@ pragma solidity ^0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
+import {IPermit2} from "./interfaces/IPermit2.sol";
 
 /// @title PhluxVault
 /// @notice Per-user, per-chain vault. The owner keeps custody; the Phlux agent key may only trade
@@ -43,11 +45,14 @@ contract PhluxVault is ReentrancyGuard {
     mapping(address => bool) public allowedToken;
     /// @notice USDC spent by the agent via `execute`, per UTC day index.
     mapping(uint256 => uint256) public spentUsdcByDay;
+    /// @notice USDC bridged by the agent via `bridgeCash`, per UTC day index.
+    mapping(uint256 => uint256) public bridgedUsdcByDay;
 
     event Initialized(address indexed owner, address indexed agent, address usdc, address permit2);
     event Executed(
         address indexed target, address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut
     );
+    event Bridged(address indexed target, uint256 amount);
     event Withdrawn(address indexed token, address indexed to, uint256 amount);
     event PolicySet(uint256 maxTradeUsdc, uint256 dailyCapUsdc, uint256 dailyBridgeCapUsdc);
     event AgentSet(address indexed agent);
@@ -68,6 +73,7 @@ contract PhluxVault is ReentrancyGuard {
     error SameToken();
     error TradeCapExceeded(uint256 amount, uint256 cap);
     error DailyCapExceeded(uint256 spent, uint256 cap);
+    error BridgeCapExceeded(uint256 bridged, uint256 cap);
     error InsufficientOutput(uint256 received, uint256 minOut);
     error CallFailed(bytes reason);
 
@@ -133,9 +139,11 @@ contract PhluxVault is ReentrancyGuard {
 
     /// @notice Swap `amountIn` of `tokenIn` for at least `minOut` of `tokenOut` by calling `target`.
     /// @dev Approves exactly `amountIn` to `spender` for the duration of the call, then resets it.
-    ///      The output must land in this vault; it is checked by balance delta.
+    ///      If `spender == permit2`, the vault approves Permit2 and then grants `target` a Permit2
+    ///      allowance of `amountIn` expiring this block (Uniswap Universal Router pattern); both are
+    ///      reset afterwards. The output must land in this vault; it is checked by balance delta.
     /// @param target Allowlisted contract to call (e.g. Uniswap Universal Router).
-    /// @param spender Address that pulls `tokenIn`: an allowlisted target.
+    /// @param spender Address that pulls `tokenIn`: an allowlisted target, or `permit2`.
     /// @param data Calldata for `target`.
     /// @param tokenIn Allowlisted token sold.
     /// @param amountIn Exact amount of `tokenIn` approved (and counted against caps if USDC).
@@ -152,7 +160,9 @@ contract PhluxVault is ReentrancyGuard {
         uint256 minOut
     ) external onlyAgent nonReentrant whenNotPaused returns (uint256 amountOut) {
         if (!allowedTarget[target]) revert TargetNotAllowed(target);
-        if (!allowedTarget[spender]) revert SpenderNotAllowed(spender);
+        if (spender == address(0) || (spender != permit2 && !allowedTarget[spender])) {
+            revert SpenderNotAllowed(spender);
+        }
         if (!allowedToken[tokenIn]) revert TokenNotAllowed(tokenIn);
         if (!allowedToken[tokenOut]) revert TokenNotAllowed(tokenOut);
         if (tokenIn == tokenOut) revert SameToken();
@@ -160,16 +170,47 @@ contract PhluxVault is ReentrancyGuard {
         if (tokenIn == usdc) _spendUsdc(amountIn);
 
         uint256 balanceBefore = IERC20(tokenOut).balanceOf(address(this));
+        bool viaPermit2 = spender == permit2;
         IERC20(tokenIn).forceApprove(spender, amountIn);
+        if (viaPermit2) {
+            IPermit2(spender).approve(tokenIn, target, SafeCast.toUint160(amountIn), uint48(block.timestamp));
+        }
 
         _call(target, data);
 
+        if (viaPermit2) IPermit2(spender).approve(tokenIn, target, 0, uint48(block.timestamp));
         IERC20(tokenIn).forceApprove(spender, 0);
 
         amountOut = IERC20(tokenOut).balanceOf(address(this)) - balanceBefore;
         if (amountOut < minOut) revert InsufficientOutput(amountOut, minOut);
 
         emit Executed(target, tokenIn, tokenOut, amountIn, amountOut);
+    }
+
+    /// @notice Send `amount` of vault USDC through an allowlisted bridge (cash rebalancing).
+    /// @dev Known limitation: the destination receiver is encoded in bridge-specific calldata and is
+    ///      NOT verified onchain, so a compromised agent could bridge to another address. This is
+    ///      mitigated by allowlisting bridge contracts and a separate, low `dailyBridgeCapUsdc`.
+    /// @param target Allowlisted bridge contract; it is approved for exactly `amount` and reset after.
+    /// @param data Bridge calldata (destination chain + receiver = this vault's address there).
+    /// @param amount USDC amount to bridge.
+    function bridgeCash(address target, bytes calldata data, uint256 amount)
+        external
+        onlyAgent
+        nonReentrant
+        whenNotPaused
+    {
+        if (!allowedTarget[target]) revert TargetNotAllowed(target);
+        uint256 day = currentDay();
+        uint256 bridged = bridgedUsdcByDay[day] + amount;
+        if (bridged > policy.dailyBridgeCapUsdc) revert BridgeCapExceeded(bridged, policy.dailyBridgeCapUsdc);
+        bridgedUsdcByDay[day] = bridged;
+
+        IERC20(usdc).forceApprove(target, amount);
+        _call(target, data);
+        IERC20(usdc).forceApprove(target, 0);
+
+        emit Bridged(target, amount);
     }
 
     // ------------------------------------------------------------------ owner
