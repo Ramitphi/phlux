@@ -80,12 +80,31 @@ export interface AccountsRouteOptions {
   nonces?: NonceStore;
   payment?: Partial<PaidConfig>;
   now?: () => number;
+  /** Override for the payer's CAIP-2 network; default: read from the x402 payment header. */
+  payerNetwork?: (c: Context) => string | undefined;
 }
 
 type Env = { Variables: { payer: string; priceUsd: number; body: unknown; owner: Address } };
 
-const hasPayment = (c: Context) =>
-  !!(c.req.header('payment-signature') ?? c.req.header('x-payment'));
+const paymentHeaderOf = (c: Context) =>
+  c.req.header('payment-signature') ?? c.req.header('x-payment');
+const hasPayment = (c: Context) => !!paymentHeaderOf(c);
+
+/** CAIP-2 network of the x402 payment (v2 `accepted.network`, v1 top-level `network`). */
+export function paymentNetwork(c: Context): string | undefined {
+  const h = paymentHeaderOf(c);
+  if (!h) return undefined;
+  try {
+    const p = JSON.parse(Buffer.from(h, 'base64').toString()) as {
+      accepted?: { network?: unknown };
+      network?: unknown;
+    };
+    const n = p.accepted?.network ?? p.network;
+    return typeof n === 'string' ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function createAccountsApp(opts: AccountsRouteOptions = {}) {
   const handles = new Map<string, string>();
@@ -119,7 +138,12 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
       const resolve = async (payer?: string) => {
         try {
           const a = payer
-            ? ({ kind: 'x402', payer, owner: auth } as const)
+            ? ({
+                kind: 'x402',
+                payer,
+                network: (opts.payerNetwork ?? paymentNetwork)(c),
+                owner: auth,
+              } as const)
             : ({ kind: 'owner', auth: auth! } as const);
           c.set(
             'owner',

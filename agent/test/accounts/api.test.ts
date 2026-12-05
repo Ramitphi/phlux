@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { Address } from 'viem';
-import { createAccountsApp, type AccountsRouteOptions } from '../../src/api/accounts';
+import {
+  createAccountsApp,
+  paymentNetwork,
+  type AccountsRouteOptions,
+} from '../../src/api/accounts';
 import { paymentOptions } from '../../src/payments/options';
 import { decode402, paymentHeader, stubFacilitator } from '../payments/stub';
 import { NOW, VAULT, accountDeps, pipelineDeps, signed } from './helpers';
@@ -69,6 +73,39 @@ describe('/v1/accounts', () => {
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ error: 'no_evm_alias' });
     expect(calls.settle).toBe(0);
+  });
+
+  it('EVM rail (eip155:*): the payer address is the owner, no mirror lookup', async () => {
+    const evmPayer = privateKeyToAccount(generatePrivateKey()).address;
+    const stub = stubFacilitator(evmPayer);
+    const evmAlias = vi.fn();
+    const app = createAccountsApp({
+      deps: () => accountDeps(),
+      evmAlias,
+      now: () => NOW,
+      payment: {
+        options: paymentOptions('testnet'),
+        facilitators: [stub.client],
+        payTo: () => '0.0.1001',
+      },
+      payerNetwork: () => 'eip155:8453',
+    });
+    const res = await paidPost(app, '/', {});
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { account: { owner: string } }).account.owner).toBe(evmPayer);
+    expect(evmAlias).not.toHaveBeenCalled();
+  });
+
+  it('paymentNetwork reads accepted.network from the payment header', async () => {
+    const { Hono } = await import('hono');
+    const h = new Hono().get('/', (c) => c.text(paymentNetwork(c) ?? 'none'));
+    const header = Buffer.from(JSON.stringify({ accepted: { network: 'eip155:8453' } })).toString(
+      'base64',
+    );
+    expect(await (await h.request('/', { headers: { 'payment-signature': header } })).text()).toBe(
+      'eip155:8453',
+    );
+    expect(await (await h.request('/')).text()).toBe('none');
   });
 
   it('invalid body → 400 before any paywall', async () => {
