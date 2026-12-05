@@ -12,7 +12,14 @@ export interface OwnerAuth {
 
 export type AccountAction = 'open' | 'intent';
 export type Auth =
-  { kind: 'owner'; auth: OwnerAuth } | { kind: 'x402'; payer: string; owner?: OwnerAuth };
+  | { kind: 'owner'; auth: OwnerAuth }
+  | {
+      kind: 'x402';
+      payer: string;
+      /** CAIP-2 network the payment was made on (`eip155:8453`, `hedera:mainnet`), if known. */
+      network?: string;
+      owner?: OwnerAuth;
+    };
 
 export const AUTH_MAX_AGE_MS = 5 * 60_000;
 
@@ -119,9 +126,22 @@ export interface ResolveDeps {
   now?: number;
 }
 
+/** The payer's EVM address: itself on `eip155:*`, the mirror alias on `hedera:*`, else null. */
+export async function payerEvmAddress(
+  payer: string,
+  network: string | undefined,
+  evmAlias: EvmAliasLookup,
+): Promise<Address | null> {
+  const family = network?.split(':')[0] ?? (isAddress(payer) ? 'eip155' : 'hedera');
+  if (family === 'eip155') return isAddress(payer) ? getAddress(payer) : null;
+  if (family === 'hedera') return /^0\.0\.\d+$/.test(payer) ? evmAlias(payer) : null;
+  return null;
+}
+
 /**
- * Owner for a request. x402: the payer's EVM alias (the same key controls that address on every EVM
- * chain); a payer without one must also send an OwnerAuth, which then names the owner.
+ * Owner for a request. x402 on an EVM rail (`eip155:*`, the primary path): the payer address IS the
+ * owner. On Hedera: the payer's mirror `evm_address` alias (the same key controls that address on
+ * every EVM chain). Any other rail, or no alias: the body must carry an OwnerAuth naming the owner.
  */
 export async function resolveOwner(
   auth: Auth,
@@ -130,11 +150,7 @@ export async function resolveOwner(
 ): Promise<Address> {
   if (auth.kind === 'owner') return verifyOwnerAuth(auth.auth, action, deps);
   const payer = auth.payer;
-  const alias = /^0\.0\.\d+$/.test(payer)
-    ? await deps.evmAlias(payer)
-    : isAddress(payer)
-      ? getAddress(payer)
-      : null;
+  const alias = await payerEvmAddress(payer, auth.network, deps.evmAlias);
   if (auth.owner) {
     const owner = await verifyOwnerAuth(auth.owner, action, deps);
     if (alias && alias !== owner)
@@ -144,7 +160,7 @@ export async function resolveOwner(
   if (!alias)
     throw new AuthError(
       'no_evm_alias',
-      `payer ${payer} has no EVM alias (ED25519 key?): send "auth" with an owner signature`,
+      `payer ${payer} has no EVM address (ED25519 key or unknown rail): send "auth" with an owner signature`,
     );
   return alias;
 }

@@ -64,7 +64,13 @@ describe('resolveOwner (x402 payer)', () => {
   });
 
   it('ECDSA payer → its EVM alias', async () => {
-    expect(await resolveOwner({ kind: 'x402', payer: '0.0.42' }, 'open', deps(alias))).toBe(alias);
+    expect(
+      await resolveOwner(
+        { kind: 'x402', payer: '0.0.42', network: 'hedera:mainnet' },
+        'open',
+        deps(alias),
+      ),
+    ).toBe(alias);
   });
   it('ED25519 payer needs an owner signature', async () => {
     await expect(
@@ -82,6 +88,24 @@ describe('resolveOwner (x402 payer)', () => {
     await expect(
       resolveOwner({ kind: 'x402', payer: '0.0.42', owner: auth }, 'open', deps(alias)),
     ).rejects.toMatchObject({ code: 'payer_mismatch', status: 403 });
+  });
+  it('EVM rail: the payer address is the owner (no mirror call)', async () => {
+    const evmAlias = vi.fn();
+    const d = { nonces: new NonceStore(), evmAlias, now: NOW };
+    const payer = alias.toLowerCase();
+    expect(await resolveOwner({ kind: 'x402', payer, network: 'eip155:8453' }, 'open', d)).toBe(
+      alias,
+    );
+    expect(evmAlias).not.toHaveBeenCalled();
+    const auth = await signed('open');
+    await expect(
+      resolveOwner({ kind: 'x402', payer, network: 'eip155:8453', owner: auth }, 'open', d),
+    ).rejects.toMatchObject({ code: 'payer_mismatch' });
+  });
+  it('unknown rail without auth → no_evm_alias', async () => {
+    await expect(
+      resolveOwner({ kind: 'x402', payer: 'abc', network: 'solana:x' }, 'open', deps(alias)),
+    ).rejects.toMatchObject({ code: 'no_evm_alias' });
   });
   it('mirror lookup reads evm_address and ignores long-zero addresses', async () => {
     const f = (evm: string | null) =>
