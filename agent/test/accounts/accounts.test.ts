@@ -189,7 +189,8 @@ describe('accounts core', () => {
     expect((r.ens as { records: { addresses: object } }).records.addresses).toEqual({
       base: VAULT,
       robinhood: VAULT,
-    }); // arbitrum: not an ENS EVM_CHAINS key yet (follow-up in src/ens)
+      arbitrum: VAULT,
+    });
     expect(d.handles!.get(owner.toLowerCase())).toBe('bot-one');
   });
 });

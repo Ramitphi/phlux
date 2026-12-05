@@ -16,12 +16,11 @@ import {
   type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { getChain, rpcUrlsFor } from '@phlux/config';
+import { VAULT_CHAINS, getChain, rpcUrlsFor, type VaultChainKey } from '@phlux/config';
 
-// Builder decision (WP-38): vaults on Base, Robinhood, Arbitrum; Ethereum is quote-only.
-// TODO(WP-38c): switch to the config-level VAULT_CHAINS once it lands in @phlux/config.
-export const VAULT_CHAINS = ['base', 'robinhood', 'arbitrum'] as const;
-export type VaultChain = (typeof VAULT_CHAINS)[number];
+// Vault chains come from @phlux/config (Base, Robinhood, Arbitrum; Ethereum is quote-only).
+export { VAULT_CHAINS };
+export type VaultChain = VaultChainKey;
 type Env = Record<string, string | undefined>;
 
 export const FACTORY_ABI = parseAbi([
