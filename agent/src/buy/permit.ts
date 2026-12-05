@@ -4,7 +4,7 @@ import {
   encodeFunctionData,
   getAddress,
   parseAbi,
-  serializeSignature,
+  parseSignature,
   verifyTypedData,
   type Address,
   type Hex,
@@ -12,16 +12,20 @@ import {
 import { getChain, type ChainKey } from '@phlux/config';
 import type { BuyChain } from './chain';
 
+/** Same shape as the web's permit (web PR #60). */
 export interface Permit {
+  /** The cash token the permit is for (Base USDC). */
+  token: Address;
   owner: Address;
   spender: Address;
   /** Base units of the cash token, decimal string. */
   value: string;
+  /** The token's `nonces(owner)` the permit was signed over, decimal string. */
+  nonce: string;
   /** Unix seconds, decimal string. */
   deadline: string;
-  v: number;
-  r: Hex;
-  s: Hex;
+  /** 65-byte EIP-712 signature (r ‖ s ‖ v). */
+  signature: Hex;
 }
 
 export const PERMIT_ABI = parseAbi([
@@ -46,7 +50,14 @@ const PERMIT_TYPES = {
 
 export class PermitError extends Error {
   constructor(
-    readonly code: 'no_permit_token' | 'wrong_spender' | 'expired' | 'bad_signature' | 'rpc',
+    readonly code:
+      | 'no_permit_token'
+      | 'wrong_token'
+      | 'wrong_spender'
+      | 'expired'
+      | 'stale_nonce'
+      | 'bad_signature'
+      | 'rpc',
     message: string,
   ) {
     super(message);
@@ -86,6 +97,9 @@ export async function verifyPermit(
   p: Permit,
   opts: { chain: ChainKey; agent: Address; rpc: BuyChain; nowSec: number },
 ): Promise<Address> {
+  const token = cashToken(opts.chain).address;
+  if (getAddress(p.token) !== getAddress(token))
+    throw new PermitError('wrong_token', `permit token must be ${token} on ${opts.chain}`);
   if (getAddress(p.spender) !== getAddress(opts.agent))
     throw new PermitError('wrong_spender', `permit spender must be the Phlux agent ${opts.agent}`);
   if (BigInt(p.deadline) <= BigInt(opts.nowSec))
@@ -101,6 +115,8 @@ export async function verifyPermit(
     .catch((e: unknown) => {
       throw new PermitError('rpc', `could not read the permit nonce: ${e}`);
     });
+  if (BigInt(p.nonce) !== nonce)
+    throw new PermitError('stale_nonce', `permit nonce ${p.nonce} != current nonce ${nonce}`);
   const ok = await verifyTypedData({
     address: p.owner,
     domain,
@@ -113,18 +129,22 @@ export async function verifyPermit(
       nonce,
       deadline: BigInt(p.deadline),
     },
-    signature: serializeSignature({ r: p.r, s: p.s, v: BigInt(p.v) }),
+    signature: p.signature,
   }).catch(() => false);
   if (!ok) throw new PermitError('bad_signature', 'permit signature does not recover to owner');
   return getAddress(p.owner);
 }
 
-export const permitCalldata = (p: Permit): Hex =>
-  encodeFunctionData({
+/** USDC.permit takes v/r/s: split the 65-byte signature. */
+export function permitCalldata(p: Permit): Hex {
+  const { r, s, v, yParity } = parseSignature(p.signature);
+  const vv = v !== undefined ? Number(v) : yParity + 27;
+  return encodeFunctionData({
     abi: PERMIT_ABI,
     functionName: 'permit',
-    args: [p.owner, p.spender, BigInt(p.value), BigInt(p.deadline), p.v, p.r, p.s],
+    args: [p.owner, p.spender, BigInt(p.value), BigInt(p.deadline), vv, r, s],
   });
+}
 
 export const transferFromCalldata = (from: Address, to: Address, value: bigint): Hex =>
   encodeFunctionData({ abi: PERMIT_ABI, functionName: 'transferFrom', args: [from, to, value] });

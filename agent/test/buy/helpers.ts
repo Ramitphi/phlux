@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { parseSignature, type Address, type Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { NonceStore } from '../../src/accounts';
 import type { BuyDeps, Permit } from '../../src/buy';
@@ -42,15 +42,14 @@ export async function signPermit(
     primaryType: 'Permit',
     message: msg,
   });
-  const { r, s, v } = parseSignature(sig);
   return {
+    token: USDC,
     owner: msg.owner,
     spender: msg.spender,
     value: String(msg.value),
+    nonce: String(msg.nonce),
     deadline: String(msg.deadline),
-    v: Number(v),
-    r,
-    s,
+    signature: sig,
   };
 }
 

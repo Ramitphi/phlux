@@ -10,7 +10,7 @@ GET  /v1/accounts/:owner  → now also returns `agent` (the permit spender)
 
 ## The one signature
 
-- **`permit`**: an EIP-2612 permit on the chain's cash token, `{ owner, spender: agent, value, deadline, v, r, s }`. The server checks it off-chain with viem `verifyTypedData`. It reads the token's EIP-712 domain (`name()`, `version()`) from the contract, caches it per chain, and reads the current `nonces(owner)`. The owner is the permit signer. Base USDC (FiatTokenV2_2) supports permit. Robinhood's USDG has not been checked; if it has no domain, the request gets `401 permit_no_permit_token`.
+- **`permit`**: an EIP-2612 permit on the chain’s cash token, `{ token, owner, spender: agent, value, nonce, deadline, signature }` (the same shape as web PR #60; `value`, `nonce` and `deadline` are decimal strings, `signature` is 65-byte hex, split into v/r/s for `USDC.permit`). `token` must be the chain’s cash token and `nonce` must equal the current on-chain nonce (`401 permit_wrong_token` / `permit_stale_nonce`). The server checks it off-chain with viem `verifyTypedData`. It reads the token's EIP-712 domain (`name()`, `version()`) from the contract, caches it per chain, and reads the current `nonces(owner)`. The owner is the permit signer. Base USDC (FiatTokenV2_2) supports permit. Robinhood's USDG has not been checked; if it has no domain, the request gets `401 permit_no_permit_token`.
 - **`auth`**: an OwnerAuth for action `intent`. Use it when the vault already holds enough cash.
 - Neither one gives `401 unauthorized`.
 

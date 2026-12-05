@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { BuyError, authenticate, defaultHandle, oneClickBuy, type BuyRequest } from '../../src/buy';
-import { clearPermitDomains } from '../../src/buy/permit';
+import { decodeFunctionData, parseSignature } from 'viem';
+import { PERMIT_ABI, clearPermitDomains, permitCalldata } from '../../src/buy/permit';
 import { RegistrationLimiter } from '../../src/ens/limits';
 import { signed } from '../accounts/helpers';
 import {
@@ -44,6 +45,28 @@ describe('authenticate (the one signature)', () => {
     await expect(authenticate(req({ permit: { ...p, value: '1' } }), deps)).rejects.toMatchObject({
       code: 'permit_bad_signature',
     });
+  });
+
+  it('rejects a permit for another token or a stale nonce; splits the signature into v/r/s', async () => {
+    const { deps } = buyDeps();
+    const p = await signPermit();
+    await expect(authenticate(req({ permit: { ...p, token: VAULT } }), deps)).rejects.toMatchObject(
+      { code: 'permit_wrong_token' },
+    );
+    await expect(
+      authenticate(req({ permit: await signPermit(undefined, { nonce: 5n }) }), deps),
+    ).rejects.toMatchObject({ code: 'permit_stale_nonce' });
+    const { r, s, v } = parseSignature(p.signature);
+    const call = decodeFunctionData({ abi: PERMIT_ABI, data: permitCalldata(p) });
+    expect(call.args).toEqual([
+      p.owner,
+      p.spender,
+      BigInt(p.value),
+      BigInt(p.deadline),
+      Number(v),
+      r,
+      s,
+    ]);
   });
 
   it('accepts an OwnerAuth for intent instead; nothing at all is 401', async () => {

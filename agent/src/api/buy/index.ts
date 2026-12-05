@@ -32,7 +32,6 @@ import { tradeExecutor } from '../accounts/execute';
 import { baseUrlFor } from '../agents';
 
 const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
-const hex32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 const uint = z
   .union([z.string().regex(/^\d{1,78}$/), z.number().int().nonnegative()])
   .transform(String);
@@ -54,13 +53,13 @@ export const buyBody = z.object({
     .optional(),
   permit: z
     .object({
+      token: addr,
       owner: addr,
       spender: addr,
       value: uint,
+      nonce: uint,
       deadline: uint,
-      v: z.number().int(),
-      r: hex32,
-      s: hex32,
+      signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, '65-byte hex signature'),
     })
     .optional(),
   auth: z
