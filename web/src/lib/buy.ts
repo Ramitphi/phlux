@@ -11,6 +11,7 @@ import {
   type Hex,
 } from 'viem';
 import { VAULT_CHAINS, factoryFor, getChain, type ChainKey } from '@phlux/config';
+import type { BuyRequest, BuyResponse } from './one-click';
 
 export type AccountAction = 'open' | 'intent';
 
@@ -27,6 +28,8 @@ export interface Account {
   vault: Address | null;
   deployed: Partial<Record<ChainKey, boolean>>;
   ens?: string;
+  /** Agent address (WP-43): the USDC permit spender for one-click Buy. */
+  agent?: Address;
 }
 
 /** An unsigned transaction the owner's wallet signs. */
@@ -354,6 +357,8 @@ export function createBuyClient(baseUrl = '', fetchImpl: typeof fetch = (...a) =
         ...body,
         side: 'buy',
       }),
+    /** One-click Buy (WP-43): vault + ENS + fund + trade in one call. */
+    buy: (body: BuyRequest) => post<BuyResponse>('/v1/buy', body),
   };
 }
 
