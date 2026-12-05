@@ -12,14 +12,19 @@ const SOURCE_GAS_USD: Partial<Record<ChainKey, number>> = {
   ethereum: 0.19,
   base: 0.01,
   robinhood: 0.01,
+  arbitrum: 0.01, // WP-38: a USDC swap on 42161 quoted ~$0.008 gas
 };
+/** Chains with native Circle USDC on CCTP v2: https://developers.circle.com/cctp/cctp-supported-blockchains */
+const CCTP_CHAINS: readonly ChainKey[] = ['ethereum', 'base', 'arbitrum'];
 const DEFAULT_SOURCE_GAS_USD = 0.05;
 
-/** Rail used for a cash move. CCTP for Ethereum↔Base, LI.FI otherwise; LI.FI has no Hedera route. */
+/**
+ * Rail used for a cash move: CCTP between any two of Ethereum, Base and Arbitrum, LI.FI otherwise
+ * (e.g. to Robinhood Chain's USDG). LI.FI has no Hedera route.
+ */
 export function railFor(from: ChainKey, to: ChainKey): CashRail {
   if (from === to || from === 'hedera' || to === 'hedera') return 'none';
-  const pair = [from, to].sort().join('-');
-  return pair === 'base-ethereum' ? 'cctp' : 'lifi';
+  return CCTP_CHAINS.includes(from) && CCTP_CHAINS.includes(to) ? 'cctp' : 'lifi';
 }
 
 /** Default estimator for `rebalanceCost`. Pure; inject a live one (LI.FI quote) in production. */
