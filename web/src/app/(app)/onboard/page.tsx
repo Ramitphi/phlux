@@ -25,7 +25,7 @@ function Step({
     <div className="rounded-lg border border-line bg-panel p-5">
       <div className="mb-3 flex items-center gap-3">
         <span
-          className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs ${done ? 'bg-accent text-bg' : 'border border-line text-muted'}`}
+          className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs border border-line ${done ? 'bg-accent text-ink' : 'text-muted'}`}
         >
           {done ? '✓' : n}
         </span>
@@ -133,13 +133,13 @@ export default function OnboardPage() {
         {created ? (
           <div className="space-y-1 text-sm">
             <p>
-              <span className="font-mono text-accent">{created.agent.ens}</span> is live.{' '}
+              <span className="font-mono text-accent-ink">{created.agent.ens}</span> is live.{' '}
               <DemoBadge show={created.demo} />
             </p>
             {created.agent.hcsTopicId && (
               <p className="text-muted">Decision log (HCS): {created.agent.hcsTopicId}</p>
             )}
-            <a href="/invest" className="inline-block pt-2 text-accent hover:underline">
+            <a href="/invest" className="inline-block pt-2 text-accent-ink hover:underline">
               Start investing →
             </a>
           </div>
@@ -147,12 +147,12 @@ export default function OnboardPage() {
           <button
             onClick={create}
             disabled={!preview || busy || signing}
-            className="w-full rounded-md bg-accent py-2 font-medium text-bg disabled:opacity-40"
+            className="w-full rounded-md border border-line bg-accent font-semibold py-2 text-ink disabled:opacity-40"
           >
             {signing ? 'Sign in your wallet…' : busy ? 'Creating…' : 'Create agent'}
           </button>
         )}
-        {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+        {error && <p className="mt-2 text-xs text-reject">{error}</p>}
       </Step>
     </section>
   );
