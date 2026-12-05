@@ -45,7 +45,7 @@ export function paymentOptions(hedera: HederaNetwork): PaymentOption[] {
 
 const env = () => loadEnv();
 
-/** Options for the configured `HEDERA_NETWORK` (default testnet). */
+/** Options for the configured `HEDERA_NETWORK` (default mainnet). */
 export const PAYMENT_OPTIONS: readonly PaymentOption[] = paymentOptions(env().HEDERA_NETWORK);
 
 export const enabledOptions = (opts: readonly PaymentOption[] = PAYMENT_OPTIONS) =>

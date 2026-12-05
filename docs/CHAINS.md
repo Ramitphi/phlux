@@ -38,20 +38,21 @@ Phlux runs three kinds of opportunity, from simplest to most advanced:
 ### Same stock, different issuers
 On Base, "Google" is Coinbase's `GOOGLc`; on Ethereum/BNB it's Ondo's `GOOGLon`; on Robinhood Chain it's both Ondo and Robinhood tokens. They track the same share but are **different tokens with different issuer and redemption risk**. Phlux therefore models an **asset = underlying stock** with a list of **issuer tokens per chain**. The user chooses which issuers they accept (default: all), and the agent compares across all accepted tokens. Cross-issuer gaps (e.g. GOOGLc on Base vs GOOGLon on BNB) are part of the opportunity set.
 
-## 4. Coverage (decided 2026-12-04)
+## 4. Coverage (decided 2026-12-04, updated after the spikes)
 
 ### Trading venues: where the user's vault holds cash + stock
 | Chain | Issuer tokens | Venue | Cash rail | Notes |
 |---|---|---|---|---|
 | **Ethereum** | Ondo (`…on`) | Uniswap Trading API / UniswapX | CCTP | High gas, so best for larger orders |
-| **BNB Chain** | Ondo (`…on`) | Uniswap Trading API | LI.FI (no CCTP for BNB USDC) | Same token as Ethereum, cheap gas |
 | **Base** | Coinbase (`…c`) | Uniswap Trading API; Aerodrome adapter if Uniswap depth is poor | CCTP | Chainlink equity feeds = reference price |
-| **Robinhood Chain** | Ondo (bridged) + Robinhood stock tokens | Uniswap (v4 StablePair pools) | ⚠️ verify | Cross-issuer swaps on a single chain |
+| **Robinhood Chain** (4663) | Ondo (bridged) + Robinhood stock tokens | Uniswap (v4 StablePair pools) | ⚠️ verify | Cash token is **USDG** (no Circle USDC on this chain). Cross-issuer swaps on a single chain |
 | **Hedera** | SODAX-issued Hedera tokens backed 1:1 by Robinhood stock tokens (47 stocks) | **SODAX** intent swap (`@sodax/sdk` / `api.sodax.com/v1/swaps`), paid in Hedera USDC/HBAR | HashPort / ⚠️ verify | Solver prices off Robinhood's quote API. Held in the agent's Hedera account (not a vault contract), so custody is weaker; documented. ⚠️ verify GOOGL in `/tokens`, test swap, token association |
 
-**Uniswap remains the execution layer for 4 of 5 venues.** SODAX adds Hedera as the 5th, and the agent compares all five per order.
+**Uniswap is the execution layer for 3 of 4 venues.** SODAX adds Hedera as the 4th, and the agent compares all four per order. Cash token: USDC on Ethereum/Base, USDG on Robinhood Chain, USDC/HBAR on Hedera.
 
-Build order: Ethereum + BNB first (same token, simplest), then Base, then Robinhood Chain. A chain that fails its Day-1 check is dropped, not hacked around.
+**Evaluated, dropped: BNB Chain** (not viable, see WP-03). It stays in §1–§2 as research context only.
+
+Build order: Ethereum first, then Base, then Robinhood Chain. A chain that fails its Day-1 check is dropped, not hacked around.
 
 ### Hedera: the agent's home (control plane) + SODAX venue
 Research result (2026-12-04): **Hedera has no AMM pool liquidity for tokenized stocks**, but **SODAX** offers intent-based purchases (see the trading-venue table above).
@@ -62,7 +63,7 @@ So Hedera is the **agent's home**:
 - agent account (identity, fee payer) and optional ERC-8004 / HCS-14 registration;
 - **HCS topic per agent** = the immutable decision log;
 - **Schedule Service** for recurring rebalance/relocation checks;
-- **Stock purchases via SODAX** = the primary DeFi action on Hedera (Smartest DeFi bounty), if the WP-05 spike passes;
+- **Stock purchases via SODAX** = the primary DeFi action on Hedera (Smartest DeFi bounty); the WP-05 spike passed and WP-12 ships the adapter. Hedera runs on **mainnet**;
 - **fallback DeFi action:** the agent manages its own operating treasury, swapping HBAR ↔ USDC on SaucerSwap to keep its HCS fee balance topped up within limits.
 
 ### Read-only price reference
@@ -75,17 +76,17 @@ Mantle, Arbitrum, Optimism, Ink (thin or unproven liquidity), Dinari (permission
 
 ## 5. Day-1 feasibility checks
 
-- [ ] Pick 2 stocks (e.g. GOOGL, AAPL) and get the Ondo token addresses on Ethereum and BNB from Ondo's official docs.
-- [ ] Uniswap Trading API: get a USDC → GOOGLon quote on **both** chains for $10 / $100 / $1,000 and record the spreads.
-- [ ] Send a tiny amount of GOOGLon to a freshly deployed contract on BNB. Does it arrive (allowlist check)?
-- [ ] Reference price source: confirm a live equity feed (Pyth or Chainlink) for GOOGL/AAPL, and its off-hours behaviour.
+- [x] Demo stock: **GOOGL**. Token addresses verified in WP-03 / WP-28 (`config/`).
+- [x] Uniswap Trading API quotes (WP-03). BNB Chain dropped as not viable.
+- [x] Holdability of issuer tokens by a contract vault (WP-04, fork tests).
+- [x] Reference price: Chainlink primary (Base has 24/7 GOOGL/NVDA/TSLA feeds), Pyth cross-check when a key is present (WP-06, WP-13a).
 - [x] Hedera stock liquidity: none tradable via AMM (see §4). Hedera = agent home.
 - [ ] Hedera/SODAX: is GOOGL in `GET /tokens` for Hedera? A $5–10 test swap (fill time, fee, token association, where the solver sources liquidity).
 - [ ] Hedera fallback: SaucerSwap HBAR↔USDC route for the agent's treasury action.
 - [ ] Base: GOOGLc address; can a fresh contract receive it (B20 rules)? Uniswap Trading API quote vs. Aerodrome for $10/$100; Chainlink feed address for GOOGL.
 - [ ] Robinhood Chain: does the Uniswap Trading API quote there? Which Ondo tickers are bridged, and how deep are the pools?
-- [ ] Bridge: a LI.FI quote for USDC Ethereum ↔ BNB at $50 (fee and time).
-- [ ] ENS: is `phlux.eth` available, and what does it cost? Otherwise choose a name or use Sepolia.
+- [x] Bridge: cash-rail costs measured in WP-06 (BNB route no longer needed).
+- [x] ENS: `phlux.eth` was taken; the builder registered **`phluxtrade.eth`** via ENSv2. Subnames via Durin on Base.
 
 ## Sources
 - xStocks docs: https://docs.xstocks.fi/docs
