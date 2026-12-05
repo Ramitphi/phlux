@@ -190,13 +190,14 @@ describe('executeTrade', () => {
     }
   });
 
-  it('never broadcasts unless EXECUTE_LIVE, AGENT_PRIVATE_KEY and dryRun:false all hold', async () => {
+  it('never broadcasts when EXECUTE_LIVE=false, without AGENT_PRIVATE_KEY, or without dryRun:false', async () => {
     const key = `0x${'11'.repeat(32)}`;
     expect(liveEnabled({ dryRun: false }, { EXECUTE_LIVE: 'true' })).toBe(false);
     expect(
       liveEnabled({ dryRun: undefined }, { EXECUTE_LIVE: 'true', AGENT_PRIVATE_KEY: key }),
     ).toBe(false);
-    expect(liveEnabled({ dryRun: false }, { AGENT_PRIVATE_KEY: key })).toBe(false);
+    expect(liveEnabled({ dryRun: false }, { EXECUTE_LIVE: 'false', AGENT_PRIVATE_KEY: key })).toBe(false);
+    expect(liveEnabled({ dryRun: false }, { AGENT_PRIVATE_KEY: key })).toBe(true); // unset = on (WP-45)
     const { deps, sendTransaction } = setup();
     const r = await executeTrade(
       { ...buy, dryRun: false },

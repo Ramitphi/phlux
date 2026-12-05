@@ -43,6 +43,7 @@ describe('buyStatus', () => {
         AGENT_PRIVATE_KEY: AGENT_KEY.slice(2),
         FACTORY_ADMIN_PRIVATE_KEY: ADMIN_KEY,
         VAULTS_LIVE: 'true',
+        ENS_REGISTER_LIVE: 'false',
       }),
       rpc,
       FACTORY,
@@ -50,7 +51,7 @@ describe('buyStatus', () => {
     expect(s).toMatchObject({
       agent: AGENT,
       factoryAdmin: { configured: true, address: ADMIN, matchesFactory: true },
-      live: { vaults: true, ens: false, execute: false },
+      live: { vaults: true, ens: false, execute: true }, // unset = on (WP-45)
       balances: { adminBaseEth: '0.01', agentBaseEth: '0.01', agentEthereumEth: '0.01' },
     });
   });

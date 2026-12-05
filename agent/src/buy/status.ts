@@ -2,6 +2,7 @@
 import { formatEther, getAddress, parseAbi, type Address } from 'viem';
 import type { BuyChain } from './chain';
 import { readKey } from './keys';
+import { isLive } from '../live';
 
 type Env = Record<string, string | undefined>;
 const ADMIN_ABI = parseAbi(['function admin() view returns (address)']);
@@ -54,9 +55,9 @@ export async function buyStatus(
       factoryAdmin: onchainAdmin,
     },
     live: {
-      vaults: env.VAULTS_LIVE === 'true',
-      ens: env.ENS_REGISTER_LIVE === 'true',
-      execute: env.EXECUTE_LIVE === 'true',
+      vaults: isLive('VAULTS_LIVE', env),
+      ens: isLive('ENS_REGISTER_LIVE', env),
+      execute: isLive('EXECUTE_LIVE', env),
     },
     balances: { adminBaseEth, agentBaseEth, agentEthereumEth },
   };

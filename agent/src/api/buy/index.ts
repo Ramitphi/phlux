@@ -2,7 +2,7 @@
 //   POST /v1/buy         {asset, side:'buy', notionalUsd, chain?, handle?, permit?, auth?, dryRun?}
 //                        → vault (admin key) → ENS (agent key) → fund (permit + transferFrom) → trade
 //   GET  /v1/buy/status  keys/gates/balances, no secrets
-// Live gates: VAULTS_LIVE, ENS_REGISTER_LIVE, EXECUTE_LIVE (all default off). See src/buy/README.md.
+// Live gates: VAULTS_LIVE, ENS_REGISTER_LIVE, EXECUTE_LIVE: ON by default, "false" turns one off (src/live.ts).
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiRoute } from '../../types.local';

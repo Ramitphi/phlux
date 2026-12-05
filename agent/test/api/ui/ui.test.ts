@@ -144,7 +144,7 @@ describe('/v1/ui', () => {
     expect(await res.json()).toEqual({
       defaults: JSON.parse(JSON.stringify(DEFAULT_POLICY)),
       previewMaxUsd: 100,
-      live: { orders: true, ensRegister: false },
+      live: { orders: true, ensRegister: true }, // ENS live unset = on (WP-45)
       hederaNetwork: 'mainnet',
     });
   });
