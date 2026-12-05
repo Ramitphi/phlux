@@ -17,6 +17,8 @@ import {
   type PipelineResponse,
   type RankedRow,
 } from '@/lib/invest';
+import { isVaultChain } from '@phlux/config';
+import { BuyPanel } from '@/components/BuyPanel';
 
 const ACCOUNT_KEY = 'phlux.hederaAccount';
 const errText = (e: unknown) =>
@@ -203,7 +205,7 @@ function HederaOrder({ p, row }: { p: PipelineResponse; row: RankedRow }) {
           disabled={busy || !isHederaAccountId(account)}
           className="shrink-0 rounded-md border border-line bg-accent font-semibold px-4 py-2 text-ink disabled:opacity-40"
         >
-          {busy ? 'Checking…' : 'Buy on Hedera'}
+          {busy ? 'Checking…' : 'Buy'}
         </button>
       </div>
       {account && !isHederaAccountId(account) && (
@@ -345,27 +347,23 @@ function Results({ data }: { data: AskResult }) {
       </Card>
 
       {p && p.side === 'buy' && (
-        <Card title="Execute">
-          <div className="space-y-5">
-            {hedera ? (
-              <HederaOrder p={p} row={hedera} />
-            ) : (
-              <p className="text-sm text-muted">
-                No SODAX/Hedera route for {p.asset} in this quote.
-              </p>
-            )}
-            {winner && winner.chain !== 'hedera' && (
-              <div className="border-t border-line pt-4">
-                <button
-                  disabled
-                  className="w-full rounded-md border border-line py-2 text-sm text-muted sm:w-auto sm:px-4"
-                >
-                  Execute via your vault ({winner.venue} · {winner.chain})
-                </button>
-                <p className="mt-1 text-xs text-muted">Vault execution coming soon.</p>
-              </div>
-            )}
-          </div>
+        <Card title="Buy">
+          {winner?.chain === 'hedera' && hedera ? (
+            <HederaOrder p={p} row={hedera} />
+          ) : winner && isVaultChain(winner.chain) ? (
+            <BuyPanel
+              winner={winner.chain}
+              asset={p.asset}
+              notionalUsd={p.notionalUsd}
+              venue={winner.venue}
+            />
+          ) : (
+            <p className="text-sm text-muted">
+              {winner
+                ? `The best route (${winner.venue} · ${winner.chain}) cannot be executed from a vault yet.`
+                : `No executable route for ${p.asset} in this quote.`}
+            </p>
+          )}
         </Card>
       )}
     </div>
