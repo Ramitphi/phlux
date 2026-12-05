@@ -1,80 +1,113 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useAccount, useSignMessage } from 'wagmi';
-import { DemoBadge } from '@/components/DemoBadge';
+import { useAccount, useReadContract } from 'wagmi';
 import { WalletButton } from '@/components/WalletButton';
-import { api, type AgentInfo } from '@/lib/api';
 import { ensFor, isValidHandle } from '@/lib/ens';
+import {
+  buildDryRunBody,
+  checkAvailability,
+  ensAppLink,
+  explainError,
+  previewAgent,
+  readHederaAccount,
+  recordRows,
+  vaultFactory,
+  type Availability,
+  type DryRunResult,
+} from '@/lib/onboard';
+import { agentApiBase, fetchUiPolicy, type UiPolicy } from '@/lib/policy';
+import { WEB_CHAINS } from '@/lib/wagmi';
 
-const ownerMessage = (handle: string, owner: string) =>
-  `Phlux: create agent ${ensFor(handle)} owned by ${owner}\nIssued: ${new Date().toISOString()}`;
+const API = agentApiBase();
+const FACTORY = vaultFactory();
+// Assumed factory view (contracts/src/PhluxVaultFactory.sol not on main yet).
+const PREDICT_ABI = [
+  {
+    type: 'function',
+    name: 'predictVault',
+    stateMutability: 'view',
+    inputs: [{ name: 'owner', type: 'address' }],
+    outputs: [{ type: 'address' }],
+  },
+] as const;
 
-function Step({
-  n,
-  title,
-  done,
-  children,
-}: {
-  n: number;
-  title: string;
-  done?: boolean;
-  children: React.ReactNode;
-}) {
+type Check =
+  { state: 'idle' | 'checking' } | { state: Availability } | { state: 'error'; msg: string };
+
+function Step(props: { n: number; title: string; done?: boolean; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-line bg-panel p-5">
+    <div className=" border border-line bg-panel p-5">
       <div className="mb-3 flex items-center gap-3">
         <span
-          className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs border border-line ${done ? 'bg-accent text-ink' : 'text-muted'}`}
+          className={`flex h-6 w-6 items-center justify-center font-mono text-xs ${props.done ? 'border border-line bg-accent text-ink' : 'border border-line text-muted'}`}
         >
-          {done ? '✓' : n}
+          {props.done ? '✓' : props.n}
         </span>
-        <h2 className="font-medium">{title}</h2>
+        <h2 className="font-medium">{props.title}</h2>
       </div>
-      {children}
+      {props.children}
     </div>
   );
 }
 
+function VaultLine({ owner }: { owner: `0x${string}` }) {
+  const { data, error, isLoading } = useReadContract({
+    address: FACTORY ?? undefined,
+    abi: PREDICT_ABI,
+    functionName: 'predictVault',
+    args: [owner],
+    chainId: WEB_CHAINS[0].id,
+    query: { enabled: !!FACTORY },
+  });
+  if (!FACTORY) return <span className="text-muted">vault deployment coming soon</span>;
+  if (isLoading) return <span className="text-muted">predicting…</span>;
+  if (error) return <span className="text-reject">could not predict vault</span>;
+  return <span className="font-mono">{data}</span>;
+}
+
 export default function OnboardPage() {
   const { address, isConnected } = useAccount();
-  const { signMessageAsync, isPending: signing } = useSignMessage();
   const [handle, setHandle] = useState('');
-  const [preview, setPreview] = useState<{ agent: AgentInfo; demo: boolean } | null>(null);
-  const [created, setCreated] = useState<{ agent: AgentInfo; demo: boolean } | null>(null);
+  const [check, setCheck] = useState<Check>({ state: 'idle' });
+  const [policy, setPolicy] = useState<UiPolicy | null>(null);
+  const [preview, setPreview] = useState<DryRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
   const valid = isValidHandle(handle);
 
-  // Debounced dry-run: predicts the ENS name and the CREATE2 vault address.
+  useEffect(() => {
+    if (API) fetchUiPolicy(API).then(setPolicy, () => setPolicy(null));
+  }, []);
+
+  // Debounced availability check: GET /v1/agents/:name, 404 = available.
   useEffect(() => {
     setPreview(null);
-    if (!address || !valid) return;
+    setError(null);
+    if (!API || !valid) return setCheck({ state: 'idle' });
+    setCheck({ state: 'checking' });
+    const ctl = new AbortController();
     const t = setTimeout(() => {
-      api
-        .createAgent({ handle, owner: address, dryRun: true })
-        .then((r) => setPreview({ agent: r.data, demo: r.demo }))
-        .catch((e: Error) => setError(e.message));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [handle, address, valid]);
+      checkAvailability(API, handle, { signal: ctl.signal }).then(
+        (s) => setCheck({ state: s }),
+        (e) => !ctl.signal.aborted && setCheck({ state: 'error', msg: explainError(e) }),
+      );
+    }, 400);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [handle, valid]);
 
-  async function create() {
-    if (!address) return;
+  async function runPreview() {
+    if (!API || !address) return;
     setError(null);
     setBusy(true);
     try {
-      const message = ownerMessage(handle, address);
-      const signature = await signMessageAsync({ message });
-      const r = await api.createAgent({
-        handle,
-        owner: address,
-        auth: { owner: address, message, signature },
-      });
-      setCreated({ agent: r.data, demo: r.demo });
+      const hedera = readHederaAccount(typeof window === 'undefined' ? undefined : localStorage);
+      setPreview(await previewAgent(API, buildDryRunBody(handle, address, hedera)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(explainError(e));
     } finally {
       setBusy(false);
     }
@@ -85,74 +118,106 @@ export default function OnboardPage() {
       <div>
         <h1 className="text-2xl font-semibold">Create your agent</h1>
         <p className="mt-1 text-sm text-muted">
-          One agent, one vault address on every chain, one ENS name others can resolve.
+          One agent, one ENS name others can resolve, one vault address on every chain.
         </p>
       </div>
+      {!API && (
+        <p className=" border border-reject bg-reject/10 p-3 text-sm text-reject">
+          NEXT_PUBLIC_AGENT_API_URL is not set, so the agent API cannot be reached.
+        </p>
+      )}
 
       <Step n={1} title="Connect your wallet" done={isConnected}>
         {isConnected ? <p className="font-mono text-sm text-muted">{address}</p> : <WalletButton />}
       </Step>
 
-      <Step n={2} title="Choose a handle" done={valid && !!preview}>
-        <div className="flex items-center rounded-md border border-line bg-bg font-mono text-sm focus-within:border-muted">
+      <Step n={2} title="Choose a handle" done={check.state === 'available'}>
+        <div className="flex items-center border border-line bg-bg font-mono text-sm focus-within:border-muted">
           <input
             value={handle}
             onChange={(e) => setHandle(e.target.value.toLowerCase().trim())}
             placeholder="alice"
-            disabled={!isConnected || !!created}
+            disabled={!isConnected}
             className="w-full bg-transparent px-3 py-2 outline-none disabled:opacity-50"
           />
           <span className="pr-3 text-muted">.phluxtrade.eth</span>
         </div>
-        {handle && !valid && (
-          <p className="mt-2 text-xs text-warn">
-            3–32 characters: a–z, 0–9 and hyphens (not at the ends).
-          </p>
-        )}
-        {preview && (
-          <dl className="mt-4 space-y-2 text-sm">
-            <div className="flex items-center justify-between">
-              <dt className="text-muted">Agent name</dt>
-              <dd className="font-mono">{preview.agent.ens}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-muted">Vault (all chains)</dt>
-              <dd className="truncate font-mono">{preview.agent.vaultAddress}</dd>
-            </div>
-            <div className="flex items-center justify-between">
-              <dt className="text-muted">Chains</dt>
-              <dd className="flex items-center gap-2">
-                {preview.agent.chains.join(' · ')} <DemoBadge show={preview.demo} />
-              </dd>
-            </div>
-          </dl>
-        )}
+        <p className="mt-2 text-xs" aria-live="polite">
+          {handle && !valid && (
+            <span className="text-warn">
+              3–32 characters: a–z, 0–9 and hyphens (not at the ends).
+            </span>
+          )}
+          {check.state === 'checking' && <span className="text-muted">Checking ENS…</span>}
+          {check.state === 'available' && (
+            <span className="text-accent-ink">{ensFor(handle)} is available</span>
+          )}
+          {check.state === 'taken' && <span className="text-warn">{ensFor(handle)} is taken</span>}
+          {check.state === 'error' && <span className="text-reject">{check.msg}</span>}
+        </p>
       </Step>
 
-      <Step n={3} title="Create agent" done={!!created}>
-        {created ? (
-          <div className="space-y-1 text-sm">
-            <p>
-              <span className="font-mono text-accent-ink">{created.agent.ens}</span> is live.{' '}
-              <DemoBadge show={created.demo} />
-            </p>
-            {created.agent.hcsTopicId && (
-              <p className="text-muted">Decision log (HCS): {created.agent.hcsTopicId}</p>
-            )}
-            <a href="/invest" className="inline-block pt-2 text-accent-ink hover:underline">
-              Start investing →
-            </a>
-          </div>
-        ) : (
-          <button
-            onClick={create}
-            disabled={!preview || busy || signing}
-            className="w-full rounded-md border border-line bg-accent font-semibold py-2 text-ink disabled:opacity-40"
-          >
-            {signing ? 'Sign in your wallet…' : busy ? 'Creating…' : 'Create agent'}
-          </button>
-        )}
+      <Step n={3} title="Preview my agent" done={!!preview}>
+        <button
+          onClick={runPreview}
+          disabled={!address || check.state !== 'available' || busy}
+          className="w-full border border-line bg-accent py-2 font-semibold text-ink disabled:opacity-40"
+        >
+          {busy ? 'Building preview…' : 'Preview my agent'}
+        </button>
         {error && <p className="mt-2 text-xs text-reject">{error}</p>}
+        {preview && address && (
+          <div className="mt-4 space-y-4 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-muted">ENS name</span>
+              <a
+                href={ensAppLink(preview.name)}
+                target="_blank"
+                rel="noreferrer"
+                className="font-mono text-accent-ink hover:underline"
+              >
+                {preview.name} ↗
+              </a>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-muted">Vault (all chains)</span>
+              <VaultLine owner={address} />
+            </div>
+            <div>
+              <p className="mb-1 text-muted">Records that will be written</p>
+              <table className="w-full table-fixed text-xs">
+                <tbody>
+                  {recordRows(preview.records).map((r) => (
+                    <tr key={`${r.kind}:${r.key}`} className="border-t border-rule align-top">
+                      <td className="w-2/5 py-1 pr-2 font-mono text-muted">
+                        {r.kind === 'address' ? `addr (${r.key})` : r.key}
+                      </td>
+                      <td className="break-all py-1 font-mono">{r.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <dl className="space-y-1 text-xs">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Resolver tx target</dt>
+                <dd className="truncate font-mono">{preview.to}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Calls in multicall</dt>
+                <dd className="font-mono">{preview.calls}</dd>
+              </div>
+            </dl>
+            <p className=" border border-line p-3 text-xs text-muted">
+              This is a dry run: nothing was written. Live registration is switched on by the
+              operator — currently{' '}
+              <strong className={policy?.live.ensRegister ? 'text-accent-ink' : 'text-warn'}>
+                {policy ? (policy.live.ensRegister ? 'ON' : 'OFF') : 'unknown'}
+              </strong>
+              .
+            </p>
+          </div>
+        )}
       </Step>
     </section>
   );
