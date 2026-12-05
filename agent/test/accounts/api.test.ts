@@ -179,6 +179,7 @@ describe('/v1/accounts', () => {
       owner: ALIAS,
       vault: VAULT,
       deployed: { base: true },
+      agent: expect.stringMatching(/^0x[0-9a-fA-F]{40}$/), // permit spender for POST /v1/buy
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const dep = (await (await app.request(`/${ALIAS}/deposit`)).json()) as any;
