@@ -10,7 +10,7 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { getChain, type ChainKey } from '@phlux/config';
+import { VAULT_CHAINS, factoryFor, getChain, type ChainKey } from '@phlux/config';
 
 export type AccountAction = 'open' | 'intent';
 
@@ -126,21 +126,66 @@ export function pickOpenTx(res: unknown, chain: ChainKey): UnsignedTx | null {
   return null;
 }
 
-// PhluxVaultFactory, same CREATE2 address on Base, Arbitrum and Robinhood.
-// Source: contracts/deployments/*.json (WP-05 deploy); move to `factoryFor` from @phlux/config (#55).
-export const VAULT_FACTORY: Address = '0x29280D2DB68C4Ed9087C1f5DA64876c030A01199';
 const FACTORY_ABI = parseAbi([
   'function createVault(address owner, address agent) returns (address vault)',
 ]);
 const ERC20_ABI = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
 export const BALANCE_ABI = parseAbi(['function balanceOf(address) view returns (uint256)']);
 
+/** PhluxVaultFactory on `chain` (@phlux/config deployments); throws where none is deployed. */
+export function factory(chain: ChainKey): Address {
+  const f = factoryFor(chain);
+  if (!f) throw new Error(`No vault factory deployed on ${chain}`);
+  return f;
+}
+
+/** Chains a user can pay from: vault chains with stock trading and a cash token (base, robinhood). */
+export const PAY_CHAINS: ChainKey[] = VAULT_CHAINS.filter(
+  (k) => getChain(k).tradeable && !!getChain(k).cash,
+);
+
+/**
+ * Default "Pay from" chain: where the vault already holds the most cash, else Base, else the
+ * quote winner. (The ask quote assumes cash on every chain, so its winner is only a last resort.)
+ */
+export function defaultPayChain(
+  balances: Partial<Record<ChainKey, bigint | undefined>>,
+  winner: ChainKey,
+): ChainKey {
+  let best: ChainKey | null = null;
+  for (const k of PAY_CHAINS) {
+    const b = balances[k] ?? 0n;
+    if (b > 0n && (best === null || b > (balances[best] ?? 0n))) best = k;
+  }
+  if (best) return best;
+  if (PAY_CHAINS.includes('base')) return 'base';
+  return PAY_CHAINS.includes(winner) ? winner : (PAY_CHAINS[0] ?? winner);
+}
+
+/** The chain/venue the agent actually traded on: the execution's chain, else its rank-1 route. */
+export function usedRoute(res: {
+  execution?: unknown;
+  pipeline?: { ranked?: { chain?: string; venue?: string }[] };
+}): { chain: string; venue?: string } | null {
+  const exec = (res.execution ?? {}) as { chain?: unknown };
+  const top = res.pipeline?.ranked?.[0];
+  const chain = typeof exec.chain === 'string' ? exec.chain : top?.chain;
+  return chain ? { chain, venue: top?.chain === chain ? top.venue : undefined } : null;
+}
+
+/** Policy reasons worth showing when the agent did not execute (first `max` lines). */
+export const notExecutedReasons = (
+  res: { decision?: string; pipeline?: { reasons?: string[] } },
+  max = 4,
+): string[] =>
+  res.decision && res.decision !== 'execute' ? (res.pipeline?.reasons ?? []).slice(0, max) : [];
+
 /** Fallback when the agent returns no tx: the owner calls createVault(owner, agent) directly. */
 export function createVaultTx(chain: ChainKey, owner: Address, agent: Address): UnsignedTx {
   return {
     chain,
     chainId: getChain(chain).chainId!,
-    to: VAULT_FACTORY,
+    to: factory(chain),
     data: encodeFunctionData({
       abi: FACTORY_ABI,
       functionName: 'createVault',
@@ -263,6 +308,13 @@ export function buyErrorMessage(status: number, body: Record<string, unknown>): 
   return `Agent API error (${status}).`;
 }
 
+/** POST /v1/accounts/:owner/intents (fields the UI reads). */
+export interface IntentResponse {
+  decision?: string;
+  execution?: unknown;
+  pipeline?: { reasons?: string[]; ranked?: { chain?: string; venue?: string }[] };
+}
+
 export class BuyError extends Error {
   constructor(
     readonly status: number,
@@ -298,7 +350,7 @@ export function createBuyClient(baseUrl = '', fetchImpl: typeof fetch = (...a) =
     account: (owner: Address) => call<Account>(`/v1/accounts/${owner}`),
     open: (auth: OwnerAuth, chains: ChainKey[]) => post<unknown>('/v1/accounts', { auth, chains }),
     intent: (owner: Address, body: { asset: string; notionalUsd: number; auth: OwnerAuth }) =>
-      post<{ decision?: string; execution?: unknown; pipeline?: { reasons?: string[] } }>(`/v1/accounts/${owner}/intents`, {
+      post<IntentResponse>(`/v1/accounts/${owner}/intents`, {
         ...body,
         side: 'buy',
       }),

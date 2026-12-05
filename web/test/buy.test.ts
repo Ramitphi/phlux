@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { decodeFunctionData, parseAbi } from 'viem';
-import { getChain } from '@phlux/config';
+import { factoryFor, getChain } from '@phlux/config';
+
+const VAULT_FACTORY = factoryFor('base')!;
 import {
-  VAULT_FACTORY,
+  PAY_CHAINS,
+  defaultPayChain,
+  notExecutedReasons,
+  usedRoute,
   buyErrorMessage,
   cashUnits,
   createBuyClient,
@@ -144,5 +149,28 @@ describe('client', () => {
   it('buyErrorMessage fallbacks', () => {
     expect(buyErrorMessage(402, {})).toContain('x402');
     expect(buyErrorMessage(500, {})).toBe('Agent API error (500).');
+  });
+});
+
+describe('pay chain', () => {
+  it('pays from base or robinhood only', () => {
+    expect(PAY_CHAINS).toEqual(['base', 'robinhood']);
+  });
+  it('defaults to where the vault holds the most cash, else Base', () => {
+    expect(defaultPayChain({ base: 0n, robinhood: 5n }, 'base')).toBe('robinhood');
+    expect(defaultPayChain({ base: 9n, robinhood: 5n }, 'robinhood')).toBe('base');
+    expect(defaultPayChain({}, 'robinhood')).toBe('base');
+    expect(defaultPayChain({ arbitrum: 100n }, 'robinhood')).toBe('base');
+  });
+  it('usedRoute prefers the execution chain, else rank 1', () => {
+    const pipeline = { ranked: [{ chain: 'base', venue: 'uniswap' }] };
+    expect(usedRoute({ pipeline })).toEqual({ chain: 'base', venue: 'uniswap' });
+    expect(usedRoute({ execution: { chain: 'robinhood' }, pipeline })).toEqual({ chain: 'robinhood', venue: undefined });
+    expect(usedRoute({})).toBeNull();
+  });
+  it('notExecutedReasons shows up to 4 reasons unless executed', () => {
+    const pipeline = { reasons: ['MARKET_CLOSED', 'b', 'c', 'd', 'e'] };
+    expect(notExecutedReasons({ decision: 'wait', pipeline })).toEqual(['MARKET_CLOSED', 'b', 'c', 'd']);
+    expect(notExecutedReasons({ decision: 'execute', pipeline })).toEqual([]);
   });
 });

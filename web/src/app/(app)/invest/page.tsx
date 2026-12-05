@@ -17,7 +17,7 @@ import {
   type PipelineResponse,
   type RankedRow,
 } from '@/lib/invest';
-import { getChain, isVaultChain } from '@phlux/config';
+import { isVaultChain } from '@phlux/config';
 import { BuyPanel } from '@/components/BuyPanel';
 
 const ACCOUNT_KEY = 'phlux.hederaAccount';
@@ -350,9 +350,9 @@ function Results({ data }: { data: AskResult }) {
         <Card title="Buy">
           {winner?.chain === 'hedera' && hedera ? (
             <HederaOrder p={p} row={hedera} />
-          ) : winner && isVaultChain(winner.chain) && getChain(winner.chain).cash ? (
+          ) : winner && isVaultChain(winner.chain) ? (
             <BuyPanel
-              chain={winner.chain}
+              winner={winner.chain}
               asset={p.asset}
               notionalUsd={p.notionalUsd}
               venue={winner.venue}

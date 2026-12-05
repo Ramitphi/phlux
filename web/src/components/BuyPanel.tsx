@@ -4,12 +4,12 @@
 // transaction and message; this component never holds a key or broadcasts on its own.
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getAddress, isAddress, type Address } from 'viem';
+import { getAddress, isAddress, zeroAddress, type Address } from 'viem';
 import {
   useAccount,
   useConnect,
   usePublicClient,
-  useReadContract,
+  useReadContracts,
   useSendTransaction,
   useSignMessage,
   useSwitchChain,
@@ -17,6 +17,10 @@ import {
 import { getChain, type ChainKey } from '@phlux/config';
 import {
   BALANCE_ABI,
+  PAY_CHAINS,
+  defaultPayChain,
+  notExecutedReasons,
+  usedRoute,
   buyApi,
   cashUnits,
   createVaultTx,
@@ -90,19 +94,16 @@ function ResultBox({ copy, decision }: { copy: ResultCopy; decision?: string }) 
   );
 }
 
-export function BuyPanel(p: { chain: ChainKey; asset: string; notionalUsd: number; venue: string }) {
-  const cfg = getChain(p.chain);
-  const cash = cfg.cash!;
-  const chainId = cfg.chainId!;
+export function BuyPanel(p: { winner: ChainKey; asset: string; notionalUsd: number; venue: string }) {
   const { address, chainId: walletChain, isConnected } = useAccount();
   const { connect, connectors, isPending: connecting } = useConnect();
   const { switchChainAsync } = useSwitchChain();
   const { sendTransactionAsync } = useSendTransaction();
   const { signMessageAsync } = useSignMessage();
-  const pub = usePublicClient({ chainId });
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
+  const [picked, setPicked] = useState<ChainKey | null>(null);
   const [result, setResult] = useState<{ copy: ResultCopy; decision?: string } | null>(null);
 
   const acct = useQuery({
@@ -111,18 +112,32 @@ export function BuyPanel(p: { chain: ChainKey; asset: string; notionalUsd: numbe
     enabled: !!address,
   });
   const vault = acct.data?.vault ?? null;
-  const deployed = acct.data?.deployed[p.chain] === true;
-  const bal = useReadContract({
-    address: cash.address as Address,
-    abi: BALANCE_ABI,
-    functionName: 'balanceOf',
-    args: vault ? [vault] : undefined,
-    chainId,
-    query: { enabled: !!vault && deployed },
+  // Vault cash on every pay chain, to default "Pay from" to where the money already is.
+  const bals = useReadContracts({
+    contracts: PAY_CHAINS.map((k) => ({
+      address: getChain(k).cash!.address as Address,
+      abi: BALANCE_ABI,
+      functionName: 'balanceOf' as const,
+      args: [vault ?? zeroAddress] as const,
+      chainId: getChain(k).chainId!,
+    })),
+    query: { enabled: !!vault },
   });
+  const balances = Object.fromEntries(
+    PAY_CHAINS.map((k, i) => [
+      k,
+      acct.data?.deployed[k] ? (bals.data?.[i]?.result as bigint | undefined) : 0n,
+    ]),
+  ) as Partial<Record<ChainKey, bigint | undefined>>;
+  const chain = picked ?? defaultPayChain(balances, p.winner);
+  const cfg = getChain(chain);
+  const cash = cfg.cash!;
+  const pub = usePublicClient({ chainId: cfg.chainId! });
+  const deployed = acct.data?.deployed[chain] === true;
+  const bal = { data: deployed ? balances[chain] : undefined, refetch: bals.refetch };
   const need = cashUnits(p.notionalUsd, cash.decimals);
   const steps = stepState({
-    chain: p.chain,
+    chain,
     account: acct.data,
     balance: bal.data,
     need,
@@ -175,14 +190,14 @@ export function BuyPanel(p: { chain: ChainKey; asset: string; notionalUsd: numbe
 
   const createVault = () =>
     run('Creating vault…', async () => {
-      const res = await buyApi.open(await sign('open'), [p.chain]);
+      const res = await buyApi.open(await sign('open'), [chain]);
       const plan = (res as { vaults?: { chain: string; status?: string }[] }).vaults?.find(
-        (v) => v.chain === p.chain,
+        (v) => v.chain === chain,
       );
       if (plan?.status !== 'exists' && plan?.status !== 'sent') {
         const tx =
-          pickOpenTx(res, p.chain) ??
-          (isAddress(AGENT_ENV) ? createVaultTx(p.chain, owner, AGENT_ENV) : null);
+          pickOpenTx(res, chain) ??
+          (isAddress(AGENT_ENV) ? createVaultTx(chain, owner, AGENT_ENV) : null);
         if (!tx) throw new Error('The agent returned no vault transaction to sign.');
         await send(tx);
       }
@@ -193,7 +208,7 @@ export function BuyPanel(p: { chain: ChainKey; asset: string; notionalUsd: numbe
     run('Depositing…', async () => {
       const units = cashUnits(Number(amount), cash.decimals);
       if (units <= 0n) throw new Error('Enter an amount above zero.');
-      await send(depositTx(p.chain, vault!, units));
+      await send(depositTx(chain, vault!, units));
       await bal.refetch();
     });
 
@@ -202,18 +217,40 @@ export function BuyPanel(p: { chain: ChainKey; asset: string; notionalUsd: numbe
       setResult(null);
       const auth = await sign('intent');
       const res = await buyApi.intent(owner, { asset: p.asset, notionalUsd: p.notionalUsd, auth });
-      const copy = resultCopy(res.execution, p.chain);
-      // Not executed (e.g. wait: MARKET_CLOSED): show the policy reasons too.
-      const why = res.decision !== 'execute' ? (res.pipeline?.reasons ?? []) : [];
-      setResult({ copy: { ...copy, lines: [...copy.lines, ...why] }, decision: res.decision });
+      const copy = resultCopy(res.execution, chain);
+      const used = usedRoute(res);
+      const usedLine = used ? [`Agent routed via ${used.venue ? `${used.venue} · ` : ''}${used.chain}`] : [];
+      setResult({
+        copy: { ...copy, lines: [...usedLine, ...copy.lines, ...notExecutedReasons(res)] },
+        decision: res.decision,
+      });
     });
 
   const shortfall = bal.data !== undefined && bal.data < need ? need - bal.data : 0n;
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">
-        Buy ${p.notionalUsd} of {p.asset} on {p.venue} · {cfg.name}, from your own vault.
+        Buy ${p.notionalUsd} of {p.asset} from your own vault. Best quote: {p.venue} · {getChain(p.winner).name}; the agent re-ranks with your vault's real cash.
       </p>
+      <div className="flex flex-wrap items-center gap-2 text-sm" role="radiogroup" aria-label="Pay from">
+        <span className="text-muted">Pay from</span>
+        {PAY_CHAINS.map((k) => (
+          <button
+            key={k}
+            role="radio"
+            aria-checked={k === chain}
+            disabled={!!busy}
+            onClick={() => {
+              setPicked(k);
+              setResult(null);
+            }}
+            className={`border px-2 py-0.5 text-xs ${k === chain ? 'border-ink bg-accent text-ink' : 'border-rule text-muted hover:text-ink'}`}
+          >
+            {getChain(k).name} · {getChain(k).cash!.symbol}
+            {balances[k] ? ` (${formatCash(balances[k]!, getChain(k).cash!.decimals, '').trim()})` : ''}
+          </button>
+        ))}
+      </div>
       <Stepper steps={steps} />
       {acct.isLoading && <p className="text-sm text-muted">Loading your account…</p>}
       {acct.error && <ErrorText>{(acct.error as Error).message}</ErrorText>}
