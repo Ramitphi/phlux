@@ -55,8 +55,8 @@ describe('authenticate (the one signature)', () => {
     );
     await expect(
       authenticate(req({ permit: await signPermit(undefined, { nonce: 5n }) }), deps),
-    ).rejects.toMatchObject({ code: 'permit_stale_nonce' });
-    const { r, s, v } = parseSignature(p.signature);
+    ).rejects.toMatchObject({ code: 'permit_nonce_mismatch', status: 400 });
+    const { r, s, v } = parseSignature(p.signature!);
     const call = decodeFunctionData({ abi: PERMIT_ABI, data: permitCalldata(p) });
     expect(call.args).toEqual([
       p.owner,
@@ -67,6 +67,22 @@ describe('authenticate (the one signature)', () => {
       r,
       s,
     ]);
+  });
+
+  it('accepts v, r, s instead of signature, and token/nonce may be omitted', async () => {
+    const { deps } = buyDeps();
+    const p = await signPermit();
+    const { r, s, v } = parseSignature(p.signature!);
+    const split = {
+      owner: p.owner,
+      spender: p.spender,
+      value: p.value,
+      deadline: p.deadline,
+      v: Number(v),
+      r,
+      s,
+    };
+    expect(await authenticate(req({ permit: split }), deps)).toBe(p.owner);
   });
 
   it('accepts an OwnerAuth for intent instead; nothing at all is 401', async () => {
@@ -172,6 +188,38 @@ describe('oneClickBuy', () => {
     expect(r.steps.fund).toMatchObject({ status: 'error', message: /sign a permit/ });
     expect(r.steps.trade).toMatchObject({ status: 'skipped', message: 'not reached' });
     expect(poor.execute).not.toHaveBeenCalled();
+  });
+
+  it('trade dryRun defaults to the EXECUTE_LIVE switch; an explicit dryRun:true still simulates', async () => {
+    const auth = await signed('intent', generatePrivateKey(), NOW, 'nonce00001');
+    const rich = () => mockRpc({ deployed: true, cash: 10n ** 9n }).rpc;
+    const off = buyDeps({ rpc: rich() });
+    await oneClickBuy(auth.owner, req(), off.deps);
+    expect(off.execute).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }));
+    const on = buyDeps({ rpc: rich(), env: { EXECUTE_LIVE: 'true' } });
+    await oneClickBuy(auth.owner, req(), on.deps);
+    expect(on.execute).toHaveBeenCalledWith(expect.objectContaining({ dryRun: false }));
+    await oneClickBuy(auth.owner, req({ dryRun: true }), on.deps);
+    expect(on.execute).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true }));
+  });
+
+  it('VAULTS_MAX_PER_DAY: over the cap, the vault step is skipped and nothing is sent', async () => {
+    const { rpc, send } = mockRpc();
+    const { deps } = buyDeps({
+      rpc,
+      env: { VAULTS_LIVE: 'true', FACTORY_ADMIN_PRIVATE_KEY: ADMIN_KEY },
+      vaultLimiter: new RegistrationLimiter(1),
+    });
+    const a = privateKeyToAccount(generatePrivateKey()).address;
+    const b = privateKeyToAccount(generatePrivateKey()).address;
+    expect((await oneClickBuy(a, req(), deps)).steps.vault.status).toBe('sent');
+    const r = await oneClickBuy(b, req(), deps);
+    expect(r.steps.vault).toMatchObject({
+      status: 'skipped',
+      message: 'daily vault limit reached, try tomorrow',
+    });
+    expect(r.steps.trade).toMatchObject({ status: 'skipped' });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('a decision other than execute skips the trade', async () => {

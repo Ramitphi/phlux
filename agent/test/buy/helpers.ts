@@ -115,6 +115,7 @@ export function buyDeps(over: Partial<BuyDeps> & { rpc?: BuyChain } = {}) {
       wallet: { account: { address: AGENT }, sendTransaction: ensSend },
     },
     ensLimiter: new RegistrationLimiter(10),
+    vaultLimiter: new RegistrationLimiter(20),
     nonces: new NonceStore(),
     pipeline: pipelineDeps(),
     execute,

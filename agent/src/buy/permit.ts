@@ -5,6 +5,7 @@ import {
   getAddress,
   parseAbi,
   parseSignature,
+  serializeSignature,
   verifyTypedData,
   type Address,
   type Hex,
@@ -12,20 +13,31 @@ import {
 import { getChain, type ChainKey } from '@phlux/config';
 import type { BuyChain } from './chain';
 
-/** Same shape as the web's permit (web PR #60). */
+/**
+ * The web's permit (web PR #60): `signature` (65-byte hex) or split `v, r, s`. `token` and `nonce` are
+ * optional; when present they must match the chain's cash token and the on-chain `nonces(owner)`.
+ */
 export interface Permit {
-  /** The cash token the permit is for (Base USDC). */
-  token: Address;
+  token?: Address;
   owner: Address;
   spender: Address;
   /** Base units of the cash token, decimal string. */
   value: string;
-  /** The token's `nonces(owner)` the permit was signed over, decimal string. */
-  nonce: string;
+  nonce?: string;
   /** Unix seconds, decimal string. */
   deadline: string;
-  /** 65-byte EIP-712 signature (r ‖ s ‖ v). */
-  signature: Hex;
+  signature?: Hex;
+  v?: number;
+  r?: Hex;
+  s?: Hex;
+}
+
+/** The 65-byte signature, from `signature` or `v, r, s`. */
+export function permitSignature(p: Permit): Hex {
+  if (p.signature) return p.signature;
+  if (p.v === undefined || !p.r || !p.s)
+    throw new PermitError('bad_signature', 'permit needs signature or v, r, s');
+  return serializeSignature({ r: p.r, s: p.s, v: BigInt(p.v) });
 }
 
 export const PERMIT_ABI = parseAbi([
@@ -55,7 +67,7 @@ export class PermitError extends Error {
       | 'wrong_token'
       | 'wrong_spender'
       | 'expired'
-      | 'stale_nonce'
+      | 'nonce_mismatch'
       | 'bad_signature'
       | 'rpc',
     message: string,
@@ -98,7 +110,7 @@ export async function verifyPermit(
   opts: { chain: ChainKey; agent: Address; rpc: BuyChain; nowSec: number },
 ): Promise<Address> {
   const token = cashToken(opts.chain).address;
-  if (getAddress(p.token) !== getAddress(token))
+  if (p.token && getAddress(p.token) !== getAddress(token))
     throw new PermitError('wrong_token', `permit token must be ${token} on ${opts.chain}`);
   if (getAddress(p.spender) !== getAddress(opts.agent))
     throw new PermitError('wrong_spender', `permit spender must be the Phlux agent ${opts.agent}`);
@@ -115,8 +127,8 @@ export async function verifyPermit(
     .catch((e: unknown) => {
       throw new PermitError('rpc', `could not read the permit nonce: ${e}`);
     });
-  if (BigInt(p.nonce) !== nonce)
-    throw new PermitError('stale_nonce', `permit nonce ${p.nonce} != current nonce ${nonce}`);
+  if (p.nonce !== undefined && BigInt(p.nonce) !== nonce)
+    throw new PermitError('nonce_mismatch', `permit nonce ${p.nonce} != current nonce ${nonce}`);
   const ok = await verifyTypedData({
     address: p.owner,
     domain,
@@ -129,7 +141,7 @@ export async function verifyPermit(
       nonce,
       deadline: BigInt(p.deadline),
     },
-    signature: p.signature,
+    signature: permitSignature(p),
   }).catch(() => false);
   if (!ok) throw new PermitError('bad_signature', 'permit signature does not recover to owner');
   return getAddress(p.owner);
@@ -137,7 +149,7 @@ export async function verifyPermit(
 
 /** USDC.permit takes v/r/s: split the 65-byte signature. */
 export function permitCalldata(p: Permit): Hex {
-  const { r, s, v, yParity } = parseSignature(p.signature);
+  const { r, s, v, yParity } = parseSignature(permitSignature(p));
   const vv = v !== undefined ? Number(v) : yParity + 27;
   return encodeFunctionData({
     abi: PERMIT_ABI,

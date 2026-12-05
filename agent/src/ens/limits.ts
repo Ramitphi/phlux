@@ -32,8 +32,13 @@ export class RegistrationLimiter {
   }
 }
 
-/** `ENS_MAX_REGISTRATIONS_PER_DAY`, default 10. */
-export function maxPerDay(env: Record<string, string | undefined>): number {
-  const n = Number(env.ENS_MAX_REGISTRATIONS_PER_DAY);
-  return Number.isInteger(n) && n >= 0 && env.ENS_MAX_REGISTRATIONS_PER_DAY?.trim() ? n : 10;
+/** A daily cap from env: `ENS_MAX_REGISTRATIONS_PER_DAY` (default 10) unless another var is named. */
+export function maxPerDay(
+  env: Record<string, string | undefined>,
+  name = 'ENS_MAX_REGISTRATIONS_PER_DAY',
+  fallback = 10,
+): number {
+  const raw = env[name]?.trim();
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n >= 0 ? n : fallback;
 }

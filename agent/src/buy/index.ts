@@ -53,7 +53,7 @@ export interface BuyRequest {
   handle?: string;
   permit?: Permit;
   auth?: OwnerAuth;
-  /** Trade only; default true. The vault, ENS and fund steps follow their own env gates. */
+  /** Trade only; default = !EXECUTE_LIVE. The vault, ENS and fund steps follow their own env gates. */
   dryRun?: boolean;
 }
 
@@ -84,6 +84,8 @@ export interface BuyDeps {
   vaultOf: (owner: Address) => Promise<Address | null>;
   ens?: EnsDeps;
   ensLimiter: RegistrationLimiter;
+  /** Gas drain guard for createVault: VAULTS_MAX_PER_DAY (default 20). */
+  vaultLimiter: RegistrationLimiter;
   nonces: NonceStore;
   pipeline: PipelineDeps;
   execute: ExecuteFn;
@@ -125,7 +127,11 @@ export async function authenticate(req: BuyRequest, deps: BuyDeps): Promise<Addr
       });
     } catch (e) {
       if (e instanceof PermitError)
-        throw new BuyError(`permit_${e.code}`, e.message, e.code === 'rpc' ? 503 : 401);
+        throw new BuyError(
+          `permit_${e.code}`,
+          e.message,
+          e.code === 'rpc' ? 503 : ['nonce_mismatch', 'wrong_token'].includes(e.code) ? 400 : 401,
+        );
       throw e;
     }
   }
@@ -161,10 +167,14 @@ async function vaultStep(owner: Address, vault: Address, chain: ChainKey, deps: 
       message: 'FACTORY_ADMIN_PRIVATE_KEY missing or invalid',
       plan,
     } as Step;
+  const now = (deps.now ?? Date.now)();
+  if (deps.vaultLimiter.reserve(owner, now))
+    return { status: 'skipped', message: 'daily vault limit reached, try tomorrow' } as Step;
   try {
     const txHash = await deps.rpc.send(chain, admin.key, plan);
     return { status: 'sent', txHash, txUrl: txUrl(chain, txHash) } as Step;
   } catch (e) {
+    deps.vaultLimiter.release(owner, now);
     return { status: 'error', message: `createVault failed: ${msg(e)}`, plan } as Step;
   }
 }
@@ -322,7 +332,8 @@ async function tradeStep(
     side: req.side,
     notionalUsd: req.notionalUsd,
     pipeline,
-    dryRun: req.dryRun !== false,
+    // Web never sends dryRun: the server's EXECUTE_LIVE switch decides; an explicit true still simulates.
+    dryRun: req.dryRun ?? deps.env.EXECUTE_LIVE !== 'true',
   });
   return { trade, pipeline };
 }

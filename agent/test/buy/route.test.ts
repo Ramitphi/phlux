@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBuyApp, route } from '../../src/api/buy';
 import { normalizedEnv, readKey } from '../../src/buy/keys';
 import { buyStatus } from '../../src/buy/status';
+import { maxPerDay } from '../../src/ens/limits';
 import {
   ADMIN,
   ADMIN_KEY,
@@ -26,6 +27,8 @@ describe('keys', () => {
     expect(readKey(undefined)).toEqual({ configured: false, address: null });
     const bad = readKey('not-a-key');
     expect(bad).toEqual({ configured: true, address: null, error: 'invalid_key' });
+    expect(maxPerDay({}, 'VAULTS_MAX_PER_DAY', 20)).toBe(20);
+    expect(maxPerDay({ VAULTS_MAX_PER_DAY: '3' }, 'VAULTS_MAX_PER_DAY', 20)).toBe(3);
     expect(normalizedEnv({ AGENT_PRIVATE_KEY: AGENT_KEY.slice(2) }).AGENT_PRIVATE_KEY).toBe(
       AGENT_KEY,
     );
@@ -100,6 +103,37 @@ describe('/v1/buy route', () => {
     expect(body).toMatchObject({ owner: permit.owner, chain: 'base' });
     expect(Object.keys(body.steps)).toEqual(['vault', 'ens', 'fund', 'trade']);
     expect(seenBase).toBe('https://phlux.test');
+  });
+
+  it("accepts the web's exact permit shape (signature, decimal strings); nonce mismatch → 400", async () => {
+    const app = createBuyApp({ deps: () => buyDeps({ rpc: mockRpc().rpc }).deps, env: {} });
+    const permit = await signPermit(); // {token, owner, spender, value, nonce, deadline, signature}
+    expect(Object.keys(permit).sort()).toEqual([
+      'deadline',
+      'nonce',
+      'owner',
+      'signature',
+      'spender',
+      'token',
+      'value',
+    ]);
+    const ok = await app.request(
+      '/',
+      post({ asset: 'GOOGL', notionalUsd: 50, chain: 'base', permit }),
+    );
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ owner: permit.owner });
+    const bad = await app.request(
+      '/',
+      post({ asset: 'GOOGL', notionalUsd: 50, permit: { ...permit, nonce: '7' } }),
+    );
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: 'permit_nonce_mismatch' });
+    const none = await app.request(
+      '/',
+      post({ asset: 'GOOGL', notionalUsd: 50, permit: { ...permit, signature: undefined } }),
+    );
+    expect(none.status).toBe(400);
   });
 
   it('GET /status never returns key material', async () => {

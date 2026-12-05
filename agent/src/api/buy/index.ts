@@ -31,6 +31,7 @@ import { buyStatus } from '../../buy/status';
 import { tradeExecutor } from '../accounts/execute';
 import { baseUrlFor } from '../agents';
 
+const hex32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const uint = z
   .union([z.string().regex(/^\d{1,78}$/), z.number().int().nonnegative()])
@@ -60,6 +61,13 @@ export const buyBody = z.object({
       nonce: uint,
       deadline: uint,
       signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, '65-byte hex signature'),
+      v: z.number().int().optional(),
+      r: hex32.optional(),
+      s: hex32.optional(),
+    })
+    .partial({ token: true, nonce: true, signature: true })
+    .refine((p) => !!p.signature || (p.v !== undefined && !!p.r && !!p.s), {
+      message: 'permit needs signature or v, r, s',
     })
     .optional(),
   auth: z
@@ -83,6 +91,7 @@ export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
   const nonces = new NonceStore();
   const env = () => normalizedEnv(opts.env ?? process.env);
   let limiter: RegistrationLimiter | undefined;
+  let vaultLimiter: RegistrationLimiter | undefined;
   const rpc = () => opts.rpc ?? rpcBuyChain(env());
   const defaults = ({
     env: e,
@@ -99,6 +108,9 @@ export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
       vaultOf: (o) => predictVault(o, vault, rpcVaultClient(e)),
       ens: { env: e },
       ensLimiter: (limiter ??= new RegistrationLimiter(maxPerDay(e))),
+      vaultLimiter: (vaultLimiter ??= new RegistrationLimiter(
+        maxPerDay(e, 'VAULTS_MAX_PER_DAY', 20),
+      )),
       nonces,
       pipeline: defaultDeps(),
       execute: tradeExecutor((req) => executeTrade(req, { env: e })),
