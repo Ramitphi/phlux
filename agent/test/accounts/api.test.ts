@@ -54,7 +54,7 @@ describe('/v1/accounts', () => {
   it('POST with OwnerAuth opens without paying', async () => {
     const { app, calls } = setup();
     const auth = await signed('open');
-    const res = await app.request('/', post({ chains: ['base', 'ethereum'], auth }));
+    const res = await app.request('/', post({ chains: ['base', 'arbitrum'], auth }));
     expect(res.status).toBe(200);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const body = (await res.json()) as any;
@@ -165,7 +165,7 @@ describe('/v1/accounts', () => {
 
   it('invalid body → 400 before any paywall', async () => {
     const { app } = setup();
-    const res = await app.request('/', post({ chains: ['solana'] }));
+    const res = await app.request('/', post({ chains: ['ethereum'] })); // quote-only now
     expect(res.status).toBe(400);
   });
 
@@ -180,12 +180,15 @@ describe('/v1/accounts', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const dep = (await (await app.request(`/${ALIAS}/deposit`)).json()) as any;
     expect(dep.chains.map((c: { chain: string }) => c.chain)).toEqual([
-      'ethereum',
       'base',
       'robinhood',
+      'arbitrum',
     ]);
     const rh = dep.chains.find((c: { chain: string }) => c.chain === 'robinhood');
     expect(rh.cash.symbol).toBe('USDG');
+    const arb = dep.chains.find((c: { chain: string }) => c.chain === 'arbitrum');
+    expect(arb).toMatchObject({ chainId: 42161, vault: VAULT });
+    expect(arb.cash.address).toBe('0xaf88d065e77c8cC2239327C5EDb3A432268e5831');
     expect((await app.request('/nope')).status).toBe(400);
   });
 
