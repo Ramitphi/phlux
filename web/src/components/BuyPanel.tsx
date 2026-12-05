@@ -4,6 +4,7 @@
 // short of cash the wallet signs a USDC permit (spender = the agent, value = shortfall); otherwise an
 // OwnerAuth `intent`. Then POST /v1/buy: the agent creates the vault, names it, funds it and trades.
 // The user's wallet only signs; this component never holds a key or broadcasts.
+import Link from 'next/link';
 import { useState } from 'react';
 import { getAddress, isAddress, parseAbi } from 'viem';
 import {
@@ -20,7 +21,6 @@ import {
   BUY_CHAIN,
   buildBuyBody,
   buyStepRows,
-  isAgentHandle,
   permitDeadline,
   permitPayload,
   permitTypedData,
@@ -28,7 +28,7 @@ import {
   shortfall,
   type StepRow,
 } from '@/lib/one-click';
-import { PARENT_ENS } from '@/lib/ens';
+import { ProfileHandleField, saveHandle, useAgentHandle } from './ProfileHandleField';
 
 const BTN =
   'w-full border border-line bg-accent px-4 py-2 font-semibold text-ink disabled:opacity-40';
@@ -62,9 +62,9 @@ export function BuyPanel(p: {
   const pub = usePublicClient({ chainId: cfg.chainId! });
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [handle, setHandle] = useState('');
   const [rows, setRows] = useState<StepRow[] | null>(null);
-  const badHandle = !!handle && !isAgentHandle(handle);
+  const h = useAgentHandle(address);
+  const handle = h.handle;
 
   if (!isConnected || !address) {
     const c = connectors[0];
@@ -135,7 +135,15 @@ export function BuyPanel(p: {
       setBusy('The agent is setting up and buying…');
       const res = await buyApi.buy(body);
       const shortUsd = Number(short) / 10 ** cfg.cash!.decimals;
-      setRows(buyStepRows(res, p.notionalUsd, shortUsd || undefined));
+      const ensOk = res.steps.ens?.status === 'done' || res.steps.ens?.status === 'sent';
+      if (ensOk) saveHandle(owner, handle);
+      setRows(
+        buyStepRows(res, p.notionalUsd, shortUsd || undefined).map((r) =>
+          r.key === 'ens' && (ensOk || h.existing)
+            ? { ...r, link: { href: `/${handle}`, label: 'Agent profile' } }
+            : r,
+        ),
+      );
     } catch (e) {
       setErr(walletErr(e));
     } finally {
@@ -145,27 +153,12 @@ export function BuyPanel(p: {
 
   return (
     <div className="space-y-3">
+      <ProfileHandleField h={h} disabled={!!busy} />
       <p className="text-sm text-muted">
         Best quote: {p.venue} · {getChain(p.winner).name}. One signature: the agent sets up your
         vault on {cfg.name}, moves in any missing {cfg.cash!.symbol}, and buys.
       </p>
-      <details className="text-sm">
-        <summary className="cursor-pointer text-muted">Name your agent (optional)</summary>
-        <div className="mt-2 flex items-center border border-line bg-bg font-mono text-sm focus-within:border-muted">
-          <input
-            value={handle}
-            onChange={(e) => setHandle(e.target.value.toLowerCase().trim())}
-            placeholder="alice"
-            disabled={!!busy}
-            className="w-full bg-transparent px-3 py-2 outline-none disabled:opacity-50"
-          />
-          <span className="pr-3 text-muted">.{PARENT_ENS}</span>
-        </div>
-        {badHandle && (
-          <p className="mt-1 text-xs text-warn">3–32 characters: a–z, 0–9 and hyphens.</p>
-        )}
-      </details>
-      <button className={BTN} disabled={!!busy || badHandle} onClick={buy}>
+      <button className={BTN} disabled={!!busy || !h.ok} onClick={buy}>
         {busy ?? `Buy $${p.notionalUsd} of ${p.asset}`}
       </button>
       {err && (
@@ -181,15 +174,21 @@ export function BuyPanel(p: {
                 <span className={ROW_TONE[r.tone]}>
                   {rowIcon(r.tone)} {r.title}
                 </span>
-                {r.link && (
-                  <a
-                    href={r.link.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 text-xs text-brand hover:underline"
-                  >
-                    {r.link.label} ↗
-                  </a>
+                {r.link?.href.startsWith('/') ? (
+                  <Link href={r.link.href} className="shrink-0 text-xs text-brand hover:underline">
+                    {r.link.label} →
+                  </Link>
+                ) : (
+                  r.link && (
+                    <a
+                      href={r.link.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 text-xs text-brand hover:underline"
+                    >
+                      {r.link.label} ↗
+                    </a>
+                  )
                 )}
               </div>
               {r.notes.map((n) => (
