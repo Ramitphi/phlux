@@ -4,7 +4,6 @@
 import type { Address } from 'viem';
 import type { ChainKey, Side } from '@phlux/config';
 import {
-  EVM_CHAINS,
   buildRecords,
   ensParent,
   registerAgent,
@@ -93,10 +92,8 @@ export async function openAccount(
   const out: OpenResult = { account, vaults };
   if (opts.handle) {
     const parent = ensParent(deps.ens?.env);
-    // ENS records only carry the chains src/ens knows (EVM_CHAINS); Arbitrum needs it added there.
-    const ensChains = chains.filter((c) => (EVM_CHAINS as readonly string[]).includes(c));
     const addresses = account.vault
-      ? Object.fromEntries(ensChains.map((c) => [c, account.vault]))
+      ? Object.fromEntries(chains.map((c) => [c, account.vault]))
       : {};
     const records = buildRecords(
       { handle: opts.handle, owner, baseUrl: deps.baseUrl ?? 'https://phlux.app', addresses },
