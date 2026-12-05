@@ -134,11 +134,11 @@ describe('vault', () => {
 
   it('plans createVault per chain; dry run never sends, even with a key, unless VAULTS_LIVE', async () => {
     const chain = chainMock();
-    const deployed = { ethereum: false, base: true, robinhood: false };
+    const deployed = { base: true, robinhood: false, arbitrum: false };
     const cfg = { factory: FACTORY, agent: AGENT, live: false, adminKey: generatePrivateKey() };
-    const plans = await planCreateVaults(VAULT, ['ethereum', 'base'], deployed, cfg, chain);
+    const plans = await planCreateVaults(VAULT, ['arbitrum', 'base'], deployed, cfg, chain);
     expect(plans.map((p) => p.status)).toEqual(['dry-run', 'exists']);
-    expect(plans[0]).toMatchObject({ to: FACTORY, chainId: 1 });
+    expect(plans[0]).toMatchObject({ to: FACTORY, chainId: 42161 });
     expect(plans[0]!.data!.startsWith('0x')).toBe(true);
     expect(chain.sent).toEqual([]);
     const live = await planCreateVaults(
@@ -166,7 +166,7 @@ describe('accounts core', () => {
     expect(await accountFor(owner, accountDeps())).toEqual({
       owner,
       vault: VAULT,
-      deployed: { ethereum: false, base: true, robinhood: false },
+      deployed: { base: true, robinhood: false, arbitrum: false },
     });
   });
 
@@ -181,16 +181,15 @@ describe('accounts core', () => {
     const d = accountDeps({ ens: { client, env: {} } });
     const r = await openAccount(owner, { handle: 'bot-one' }, d);
     expect(r.vaults.map((v) => [v.chain, v.status])).toEqual([
-      ['ethereum', 'dry-run'],
       ['base', 'exists'],
       ['robinhood', 'dry-run'],
+      ['arbitrum', 'dry-run'],
     ]);
     expect(r.ens).toMatchObject({ name: 'bot-one.phluxtrade.eth', live: false });
     expect((r.ens as { records: { addresses: object } }).records.addresses).toEqual({
-      ethereum: VAULT,
       base: VAULT,
       robinhood: VAULT,
-    });
+    }); // arbitrum: not an ENS EVM_CHAINS key yet (follow-up in src/ens)
     expect(d.handles!.get(owner.toLowerCase())).toBe('bot-one');
   });
 });

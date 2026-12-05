@@ -18,7 +18,9 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { getChain, rpcUrlsFor } from '@phlux/config';
 
-export const VAULT_CHAINS = ['ethereum', 'base', 'robinhood'] as const;
+// Builder decision (WP-38): vaults on Base, Robinhood, Arbitrum; Ethereum is quote-only.
+// TODO(WP-38c): switch to the config-level VAULT_CHAINS once it lands in @phlux/config.
+export const VAULT_CHAINS = ['base', 'robinhood', 'arbitrum'] as const;
 export type VaultChain = (typeof VAULT_CHAINS)[number];
 type Env = Record<string, string | undefined>;
 
