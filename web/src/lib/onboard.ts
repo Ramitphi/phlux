@@ -1,9 +1,11 @@
 // Onboard helpers for the ENS agent API (WP-20): availability check + dry-run preview.
 // Types mirror agent/src/api/agents (defined locally; web must not import agent/).
+import { VAULT_CHAINS } from '@phlux/config';
 import { ensFor } from './ens';
 import { AgentApiError, agentFetch, toApiError } from './policy';
 
-export const EVM_CHAINS = ['ethereum', 'base', 'robinhood'] as const;
+/** Mirrors agent/src/ens/records.ts: Ethereum (ENS coin type 60, no vault) + the vault chains. */
+export const EVM_CHAINS = ['ethereum', ...VAULT_CHAINS] as const;
 export type EvmChainKey = (typeof EVM_CHAINS)[number];
 type Hex = `0x${string}`;
 

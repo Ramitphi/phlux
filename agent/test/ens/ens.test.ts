@@ -1,6 +1,7 @@
 import { decodeFunctionData, type Address } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  EVM_CHAINS,
   RESOLVER_ABI,
   TEXT_KEYS,
   agentName,
@@ -47,6 +48,8 @@ describe('names + records', () => {
     expect(coinTypeFor('ethereum')).toBe(60n);
     expect(coinTypeFor('base')).toBe(2147492101n);
     expect(coinTypeFor('robinhood')).toBe(BigInt(0x80000000 + 4663));
+    expect(coinTypeFor('arbitrum')).toBe(BigInt(0x80000000 + 42161));
+    expect([...EVM_CHAINS]).toEqual(['ethereum', 'base', 'robinhood', 'arbitrum']);
     expect(records.texts).toMatchObject({
       url: 'https://phlux.example/.well-known/agent.json',
       'agent-endpoint[web]': 'https://phlux.example/v1',

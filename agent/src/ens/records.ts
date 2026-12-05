@@ -4,12 +4,16 @@
 // Addresses use ENSIP-9/11 coin types: https://docs.ens.domains/ensip/11
 import { normalize } from 'viem/ens';
 import { toCoinType, type Address } from 'viem';
-import { ASSETS, CHAINS } from '@phlux/config';
+import { ASSETS, CHAINS, VAULT_CHAINS } from '@phlux/config';
 
 /** Parent name the builder registered via the ENSv2 ETHRegistrar (spikes/wp-06-data/out/ens.json). */
 export const DEFAULT_ENS_PARENT = 'phluxtrade.eth';
 
-export const EVM_CHAINS = ['ethereum', 'base', 'robinhood'] as const;
+/**
+ * Chains with an address record: Ethereum (coin type 60, the default address most ENS clients read;
+ * no vault there) plus every vault chain from @phlux/config.
+ */
+export const EVM_CHAINS = ['ethereum', ...VAULT_CHAINS] as const;
 export type EvmChainKey = (typeof EVM_CHAINS)[number];
 
 /** ENSIP-11 coin type for a chain key (Ethereum = 60, others 0x80000000 | chainId). */

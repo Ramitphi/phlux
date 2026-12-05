@@ -8,12 +8,14 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiRoute } from '../../types.local';
 import {
+  EVM_CHAINS,
   EnsError,
   buildRecords,
   ensParent,
   registerAgent,
   resolveAgent,
   type EnsDeps,
+  type EvmChainKey,
   type RegisterInput,
   type RegisterResult,
   type ResolvedAgent,
@@ -32,7 +34,12 @@ export const registerBody = z.object({
   owner: address,
   dryRun: z.boolean().default(true),
   addresses: z
-    .object({ ethereum: address, base: address, robinhood: address })
+    .object(
+      Object.fromEntries(EVM_CHAINS.map((c) => [c, address])) as Record<
+        EvmChainKey,
+        typeof address
+      >,
+    )
     .partial()
     .optional(),
   hederaAccountId: z

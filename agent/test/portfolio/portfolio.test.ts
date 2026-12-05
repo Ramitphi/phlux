@@ -10,7 +10,7 @@ const HEDERA = '0.0.10977024';
 const baseGoogl = tokensFor('GOOGL', 'base')[0]!;
 const hederaNvda = tokensFor('NVDA', 'hedera')[0]!;
 
-/** Base: 2 USDC + 0.5 GOOGLc + 0.01 ETH; Ethereum: one failing token call; Robinhood: RPC down. */
+/** Base: 2 USDC + 0.5 GOOGLc + 0.01 ETH; Arbitrum: one failing token call; Robinhood: RPC down. */
 const evmReader = (chain: ChainKey): EvmReader => ({
   getBalance: async () => {
     if (chain === 'robinhood') throw new Error('rpc down');
@@ -18,7 +18,7 @@ const evmReader = (chain: ChainKey): EvmReader => ({
   },
   multicall: async ({ contracts }) =>
     contracts.map((c) => {
-      if (chain === 'ethereum') return { status: 'failure' as const, error: new Error('revert') };
+      if (chain === 'arbitrum') return { status: 'failure' as const, error: new Error('revert') };
       if (c.address === getChain('base').cash!.address)
         return { status: 'success' as const, result: 2_000_000n };
       if (c.address === baseGoogl.address)
@@ -82,11 +82,42 @@ describe('readPortfolio', () => {
     });
     expect(by('hedera', '0.0.999')).toMatchObject({ kind: 'other', amount: '0.5', valueUsd: null });
     expect(p.holdings.some((h) => h.symbol === 'USDC' && h.chain === 'hedera')).toBe(false); // zero dropped
-    expect(p.holdings.every((h) => h.chain !== 'ethereum')).toBe(true); // failed calls skipped
+    expect(p.holdings.every((h) => h.chain !== 'arbitrum')).toBe(true); // failed calls skipped
     expect(p.errors).toEqual([{ chain: 'robinhood', error: 'rpc down' }]);
     expect(p.totalUsd).toBeCloseTo(352.5);
     expect(p.pricedAt).toBe('2026-12-04T00:00:00.000Z');
     expect(by('hedera', 'HBAR')!.explorerUrl).toBe(`https://hashscan.io/mainnet/account/${HEDERA}`);
+  });
+
+  it('scans the vault chains (Arbitrum USDC + ETH included), not quote-only Ethereum', async () => {
+    const seen: ChainKey[] = [];
+    const arbUsdc = getChain('arbitrum').cash!.address;
+    const p = await readPortfolio(
+      { evm: EVM },
+      {
+        ...deps,
+        evmReader: (chain) => {
+          seen.push(chain);
+          return {
+            getBalance: async () => (chain === 'arbitrum' ? 2n * 10n ** 16n : 0n),
+            multicall: async ({ contracts }) =>
+              contracts.map((c) => ({
+                status: 'success' as const,
+                result: chain === 'arbitrum' && c.address === arbUsdc ? 7_000_000n : 0n,
+              })),
+          };
+        },
+      },
+    );
+    expect(seen.sort()).toEqual(['arbitrum', 'base', 'robinhood']);
+    const arb = p.holdings.filter((h) => h.chain === 'arbitrum');
+    expect(arb).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ symbol: 'USDC', kind: 'cash', amount: '7', valueUsd: 7 }),
+        expect.objectContaining({ symbol: 'ETH', kind: 'native', amount: '0.02' }),
+      ]),
+    );
+    expect(arb.find((h) => h.symbol === 'USDC')!.explorerUrl).toMatch(/^https:\/\/arbiscan\.io\//);
   });
 
   it('caches each price per request', async () => {
@@ -111,14 +142,14 @@ describe('readPortfolio', () => {
           },
         ],
         evmReader: (c) =>
-          c === 'ethereum'
+          c === 'arbitrum'
             ? { ...evmReader(c), getBalance: () => new Promise(() => {}) }
             : evmReader(c),
       },
     );
     expect(p.holdings.find((h) => h.symbol === 'GOOGLc')?.valueUsd).toBeNull();
-    expect(p.errors.map((e) => e.chain).sort()).toEqual(['ethereum', 'robinhood']);
-    expect(p.errors.find((e) => e.chain === 'ethereum')?.error).toMatch(/timed out/);
+    expect(p.errors.map((e) => e.chain).sort()).toEqual(['arbitrum', 'robinhood']);
+    expect(p.errors.find((e) => e.chain === 'arbitrum')?.error).toMatch(/timed out/);
   });
 
   it('uses the default HBAR price and the testnet mirror when configured', async () => {
