@@ -24,6 +24,7 @@ function setup(over: Partial<AccountsRouteOptions> = {}, alias: Address | null =
   const app = createAccountsApp({
     deps: () => accountDeps(),
     pipeline: () => pipelineDeps(),
+    execute: async () => ({ status: 'dry_run' }),
     evmAlias: async () => alias,
     llm: null,
     now: () => NOW,
@@ -59,7 +60,8 @@ describe('/v1/accounts', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const body = (await res.json()) as any;
     expect(body.account).toMatchObject({ owner: auth.owner, vault: VAULT });
-    expect(body.vaults.map((v: { status: string }) => v.status)).toEqual(['exists', 'dry-run']);
+    expect(body.vaults.map((v: { status: string }) => v.status)).toEqual(['exists', 'sign']);
+    expect(body.vaults[1]).toMatchObject({ from: auth.owner, value: '0' }); // owner signs
     expect(calls.verify).toBe(0);
   });
 
@@ -108,6 +110,7 @@ describe('/v1/accounts', () => {
     const app = createAccountsApp({
       deps: () => accountDeps(),
       pipeline: () => pipelineDeps(),
+      execute: async () => ({ status: 'dry_run' }),
       evmAlias: vi.fn(),
       llm: null,
       now: () => NOW,
@@ -193,18 +196,21 @@ describe('/v1/accounts', () => {
   });
 
   it('POST /:owner/intents: signer must be the owner (403 otherwise)', async () => {
-    const execute = vi.fn(async () => ({ status: 'dry-run' as const }));
+    const execute = vi.fn(async () => ({ status: 'dry_run', minOut: '1' }));
     const { app } = setup({ execute });
     const auth = await signed('intent');
-    const body = { asset: 'GOOGL', side: 'buy', notionalUsd: 50, auth };
+    const body = { asset: 'GOOGL', side: 'buy', notionalUsd: 50, dryRun: false, auth };
     const ok = await app.request(`/${auth.owner}/intents`, post(body));
     expect(ok.status).toBe(200);
     const r = (await ok.json()) as object;
     expect(r).toMatchObject({
       decision: 'execute',
       vault: VAULT,
-      execution: { status: 'dry-run' },
+      execution: { status: 'dry_run', minOut: '1' }, // executor result passed through
     });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ vault: VAULT, chain: 'base', dryRun: false }),
+    );
     const other = await signed('intent', undefined, NOW, 'zzzz99999');
     const no = await app.request(`/${ALIAS}/intents`, post({ ...body, auth: other }));
     expect(no.status).toBe(403);

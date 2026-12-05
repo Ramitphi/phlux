@@ -13,6 +13,7 @@ import { paid, quotePriceUsd, type PaidConfig } from '../../payments';
 import type { PipelineDeps } from '../../pipeline';
 import { defaultDeps } from '../../pipeline/defaults';
 import type { Llm } from '../../planner';
+import { tradeExecutor } from './execute';
 import {
   AuthError,
   IntentError,
@@ -20,7 +21,6 @@ import {
   VAULT_CHAINS,
   accountFor,
   mirrorEvmAlias,
-  notConfiguredExecute,
   openAccount,
   resolveOwner,
   rpcVaultClient,
@@ -56,11 +56,16 @@ const ticker = z
   .toUpperCase()
   .regex(/^[A-Z][A-Z0-9.]{0,9}$/);
 export const intentBody = z.union([
-  z.object({ text: z.string().min(1).max(500), auth: ownerAuth.optional() }),
+  z.object({
+    text: z.string().min(1).max(500),
+    dryRun: z.boolean().optional(),
+    auth: ownerAuth.optional(),
+  }),
   z.object({
     asset: ticker,
     side: z.enum(['buy', 'sell']),
     notionalUsd: z.number().positive().max(1_000_000),
+    dryRun: z.boolean().optional(),
     auth: ownerAuth.optional(),
   }),
 ]);
@@ -124,6 +129,7 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
   const nonces = opts.nonces ?? new NonceStore();
   let alias: EvmAliasLookup | undefined;
   const evmAlias = () => (alias ??= opts.evmAlias ?? mirrorEvmAlias());
+  let executor: ExecuteFn | undefined;
   const app = new Hono<Env>();
 
   /** Validate the body (before any charge), then OwnerAuth or the paywall. */
@@ -204,8 +210,10 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
       const input = c.get('body') as z.infer<typeof intentBody>; // extra `auth` is ignored
       try {
         const d = { ...deps(), pipeline: pipeline(), llm: opts.llm };
+        // Default executor: WP-17 executeTrade (dry run unless dryRun:false AND its live gates pass).
+        const execute = (executor ??= opts.execute ?? tradeExecutor());
         return c.json(
-          await tradeIntent(c.get('owner'), input, opts.execute ?? notConfiguredExecute, d),
+          await tradeIntent(c.get('owner'), input, execute, d, { dryRun: input.dryRun }),
         );
       } catch (e) {
         if (e instanceof IntentError) return c.json({ error: e.code, message: e.message }, 400);
