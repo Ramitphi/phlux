@@ -37,10 +37,10 @@ type Check =
 
 function Step(props: { n: number; title: string; done?: boolean; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-line bg-panel p-5">
+    <div className=" border border-line bg-panel p-5">
       <div className="mb-3 flex items-center gap-3">
         <span
-          className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs ${props.done ? 'bg-accent text-bg' : 'border border-line text-muted'}`}
+          className={`flex h-6 w-6 items-center justify-center font-mono text-xs ${props.done ? 'border border-line bg-accent text-ink' : 'border border-line text-muted'}`}
         >
           {props.done ? '✓' : props.n}
         </span>
@@ -62,7 +62,7 @@ function VaultLine({ owner }: { owner: `0x${string}` }) {
   });
   if (!FACTORY) return <span className="text-muted">vault deployment coming soon</span>;
   if (isLoading) return <span className="text-muted">predicting…</span>;
-  if (error) return <span className="text-red-400">could not predict vault</span>;
+  if (error) return <span className="text-reject">could not predict vault</span>;
   return <span className="font-mono">{data}</span>;
 }
 
@@ -122,7 +122,7 @@ export default function OnboardPage() {
         </p>
       </div>
       {!API && (
-        <p className="rounded-md border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-400">
+        <p className=" border border-reject bg-reject/10 p-3 text-sm text-reject">
           NEXT_PUBLIC_AGENT_API_URL is not set, so the agent API cannot be reached.
         </p>
       )}
@@ -132,7 +132,7 @@ export default function OnboardPage() {
       </Step>
 
       <Step n={2} title="Choose a handle" done={check.state === 'available'}>
-        <div className="flex items-center rounded-md border border-line bg-bg font-mono text-sm focus-within:border-muted">
+        <div className="flex items-center border border-line bg-bg font-mono text-sm focus-within:border-muted">
           <input
             value={handle}
             onChange={(e) => setHandle(e.target.value.toLowerCase().trim())}
@@ -150,10 +150,10 @@ export default function OnboardPage() {
           )}
           {check.state === 'checking' && <span className="text-muted">Checking ENS…</span>}
           {check.state === 'available' && (
-            <span className="text-accent">{ensFor(handle)} is available</span>
+            <span className="text-accent-ink">{ensFor(handle)} is available</span>
           )}
           {check.state === 'taken' && <span className="text-warn">{ensFor(handle)} is taken</span>}
-          {check.state === 'error' && <span className="text-red-400">{check.msg}</span>}
+          {check.state === 'error' && <span className="text-reject">{check.msg}</span>}
         </p>
       </Step>
 
@@ -161,11 +161,11 @@ export default function OnboardPage() {
         <button
           onClick={runPreview}
           disabled={!address || check.state !== 'available' || busy}
-          className="w-full rounded-md bg-accent py-2 font-medium text-bg disabled:opacity-40"
+          className="w-full border border-line bg-accent py-2 font-semibold text-ink disabled:opacity-40"
         >
           {busy ? 'Building preview…' : 'Preview my agent'}
         </button>
-        {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+        {error && <p className="mt-2 text-xs text-reject">{error}</p>}
         {preview && address && (
           <div className="mt-4 space-y-4 text-sm">
             <div className="flex items-center justify-between gap-4">
@@ -174,7 +174,7 @@ export default function OnboardPage() {
                 href={ensAppLink(preview.name)}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono text-accent hover:underline"
+                className="font-mono text-accent-ink hover:underline"
               >
                 {preview.name} ↗
               </a>
@@ -188,7 +188,7 @@ export default function OnboardPage() {
               <table className="w-full table-fixed text-xs">
                 <tbody>
                   {recordRows(preview.records).map((r) => (
-                    <tr key={`${r.kind}:${r.key}`} className="border-t border-line align-top">
+                    <tr key={`${r.kind}:${r.key}`} className="border-t border-rule align-top">
                       <td className="w-2/5 py-1 pr-2 font-mono text-muted">
                         {r.kind === 'address' ? `addr (${r.key})` : r.key}
                       </td>
@@ -208,10 +208,10 @@ export default function OnboardPage() {
                 <dd className="font-mono">{preview.calls}</dd>
               </div>
             </dl>
-            <p className="rounded-md border border-line p-3 text-xs text-muted">
+            <p className=" border border-line p-3 text-xs text-muted">
               This is a dry run: nothing was written. Live registration is switched on by the
               operator — currently{' '}
-              <strong className={policy?.live.ensRegister ? 'text-accent' : 'text-warn'}>
+              <strong className={policy?.live.ensRegister ? 'text-accent-ink' : 'text-warn'}>
                 {policy ? (policy.live.ensRegister ? 'ON' : 'OFF') : 'unknown'}
               </strong>
               .

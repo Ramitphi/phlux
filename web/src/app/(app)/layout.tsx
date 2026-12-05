@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Logo } from '@/components/Logo';
 import { WalletButton } from '@/components/WalletButton';
 
 const NAV = [
@@ -13,15 +14,19 @@ const NAV = [
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-line">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="font-mono text-lg font-semibold tracking-tight">
-              phlux<span className="text-accent">.</span>
+      <header className="border-b-2 border-line bg-panel">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/" aria-label="Phlux home">
+              <Logo />
             </Link>
-            <nav className="flex gap-4 text-sm text-muted">
+            <nav className="flex flex-wrap text-sm font-medium">
               {NAV.map((n) => (
-                <Link key={n.href} href={n.href} className="hover:text-white">
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className="border border-transparent px-3 py-2 text-muted hover:border-line hover:text-ink"
+                >
                   {n.label}
                 </Link>
               ))}
@@ -31,7 +36,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
-      <footer className="border-t border-line py-4 text-center text-xs text-muted">
+      <footer className="border-t-2 border-line bg-panel py-4 text-center text-xs text-muted">
         Tokenized stocks not available to US persons. Not financial advice.
       </footer>
     </div>

@@ -1,16 +1,37 @@
 @import 'tailwindcss';
 
+/* Direction C "Signal, light and square" (design canvas, Dec 5).
+   Beige ground, ink-ruled square boxes, lime used only as a fill. */
 @theme {
-  --color-bg: #0b0d10;
-  --color-panel: #12151a;
-  --color-line: #222831;
-  --color-muted: #8a94a3;
-  --color-accent: #3ddc97;
-  --color-warn: #f5b84b;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --color-bg: #f3eee3; /* beige page ground */
+  --color-panel: #fbf8f1; /* card */
+  --color-line: #1a1530; /* ink borders: boxes are ruled in ink */
+  --color-rule: #e2dacb; /* soft hairline for table rows */
+  --color-ink: #1a1530; /* body text, 16.6:1 on panel */
+  --color-muted: #5e5874; /* 6.3:1 on panel */
+  --color-accent: #c8f560; /* lime fill only, always with ink text on top */
+  --color-accent-ink: #4a6200; /* "best" / positive as text, 6.5:1 */
+  --color-brand: #5b45d6; /* violet: links, brand, 6.1:1 */
+  --color-warn: #9a4508; /* wait / escalate, 4.9:1 even on its 10% tint */
+  --color-reject: #b0213a; /* reject / errors, 5.0:1 even on its 10% tint */
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
-body {
-  background: var(--color-bg);
-  color: #e6e9ee;
+@layer base {
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  a {
+    color: var(--color-brand);
+  }
+}
+
+/* Square edges everywhere. */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
 }
