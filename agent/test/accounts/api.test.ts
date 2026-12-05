@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { Address } from 'viem';
+import { createAccountsApp, type AccountsRouteOptions } from '../../src/api/accounts';
+import { paymentOptions } from '../../src/payments/options';
+import { decode402, paymentHeader, stubFacilitator } from '../payments/stub';
+import { NOW, VAULT, accountDeps, pipelineDeps, signed } from './helpers';
+
+const PAYER = '0.0.4242';
+const ALIAS = privateKeyToAccount(generatePrivateKey()).address;
+
+function setup(over: Partial<AccountsRouteOptions> = {}, alias: Address | null = ALIAS) {
+  const stub = stubFacilitator(PAYER);
+  const app = createAccountsApp({
+    deps: () => accountDeps(),
+    pipeline: () => pipelineDeps(),
+    evmAlias: async () => alias,
+    llm: null,
+    now: () => NOW,
+    payment: {
+      options: paymentOptions('testnet'),
+      facilitators: [stub.client],
+      payTo: () => '0.0.1001',
+    },
+    ...over,
+  });
+  return { app, calls: stub.calls };
+}
+
+const post = (body: unknown, headers: Record<string, string> = {}) => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', ...headers },
+  body: JSON.stringify(body),
+});
+
+/** 402 → pay → retry (stub facilitator accepts anything). */
+async function paidPost(app: ReturnType<typeof setup>['app'], path: string, body: unknown) {
+  const first = await app.request(path, post(body));
+  expect(first.status).toBe(402);
+  return app.request(path, post(body, { 'payment-signature': paymentHeader(decode402(first)) }));
+}
+
+describe('/v1/accounts', () => {
+  it('POST with OwnerAuth opens without paying', async () => {
+    const { app, calls } = setup();
+    const auth = await signed('open');
+    const res = await app.request('/', post({ chains: ['base', 'ethereum'], auth }));
+    expect(res.status).toBe(200);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const body = (await res.json()) as any;
+    expect(body.account).toMatchObject({ owner: auth.owner, vault: VAULT });
+    expect(body.vaults.map((v: { status: string }) => v.status)).toEqual(['exists', 'dry-run']);
+    expect(calls.verify).toBe(0);
+  });
+
+  it('POST unpaid → 402 at ACCOUNT_OPEN_PRICE_USD; paid → owner = payer EVM alias, settled', async () => {
+    const { app, calls } = setup();
+    const first = await app.request('/', post({}));
+    expect(decode402(first).accepts[0]).toMatchObject({ amount: '100000' }); // $0.10 in USDC units
+    const res = await paidPost(app, '/', {});
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { account: { owner: string } }).account.owner).toBe(ALIAS);
+    expect(calls).toEqual({ verify: 1, settle: 1 });
+  });
+
+  it('paid by an ED25519 payer without auth → 401, not settled', async () => {
+    const { app, calls } = setup({}, null);
+    const res = await paidPost(app, '/', {});
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: 'no_evm_alias' });
+    expect(calls.settle).toBe(0);
+  });
+
+  it('invalid body → 400 before any paywall', async () => {
+    const { app } = setup();
+    const res = await app.request('/', post({ chains: ['solana'] }));
+    expect(res.status).toBe(400);
+  });
+
+  it('GET /:owner and /:owner/deposit are free', async () => {
+    const { app } = setup();
+    const res = await app.request(`/${ALIAS}`);
+    expect(await res.json()).toMatchObject({
+      owner: ALIAS,
+      vault: VAULT,
+      deployed: { base: true },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const dep = (await (await app.request(`/${ALIAS}/deposit`)).json()) as any;
+    expect(dep.chains.map((c: { chain: string }) => c.chain)).toEqual([
+      'ethereum',
+      'base',
+      'robinhood',
+    ]);
+    const rh = dep.chains.find((c: { chain: string }) => c.chain === 'robinhood');
+    expect(rh.cash.symbol).toBe('USDG');
+    expect((await app.request('/nope')).status).toBe(400);
+  });
+
+  it('POST /:owner/intents: signer must be the owner (403 otherwise)', async () => {
+    const execute = vi.fn(async () => ({ status: 'dry-run' as const }));
+    const { app } = setup({ execute });
+    const auth = await signed('intent');
+    const body = { asset: 'GOOGL', side: 'buy', notionalUsd: 50, auth };
+    const ok = await app.request(`/${auth.owner}/intents`, post(body));
+    expect(ok.status).toBe(200);
+    const r = (await ok.json()) as object;
+    expect(r).toMatchObject({
+      decision: 'execute',
+      vault: VAULT,
+      execution: { status: 'dry-run' },
+    });
+    const other = await signed('intent', undefined, NOW, 'zzzz99999');
+    const no = await app.request(`/${ALIAS}/intents`, post({ ...body, auth: other }));
+    expect(no.status).toBe(403);
+  });
+
+  it('POST /:owner/intents paid by x402: payer alias must equal :owner', async () => {
+    const { app } = setup();
+    const ok = await paidPost(app, `/${ALIAS}/intents`, { text: 'quote $20 of GOOGL' });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { execution: unknown }).execution).toMatchObject({
+      status: 'skipped',
+    });
+    const no = await paidPost(app, `/${VAULT}/intents`, { text: 'quote $20 of GOOGL' });
+    expect(no.status).toBe(403);
+  });
+});
