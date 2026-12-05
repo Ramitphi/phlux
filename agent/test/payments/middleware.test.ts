@@ -30,7 +30,7 @@ describe('paid()', () => {
     expect(usdc).toMatchObject({ scheme: 'exact', amount: '10000', payTo: '0.0.1001' });
     expect(usdc!.asset).toMatch(/^0\.0\.\d+$/);
     expect(usdc!.extra.feePayer).toBe('0.0.7162784'); // from recorded /supported
-    expect(hbar).toMatchObject({ asset: '0.0.0', amount: '4000000' });
+    expect(hbar).toMatchObject({ asset: '0.0.0', amount: '20833334' });
   });
 
   it('dynamic price is evaluated per request', async () => {

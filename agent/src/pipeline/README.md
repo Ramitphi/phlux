@@ -21,6 +21,7 @@ No live quote at all → `source: "mock"` with illustrative rows and decision `w
 | `RPC_URL_ETHEREUM`, `RPC_URL_BASE`, `RPC_URL_ROBINHOOD` | Chainlink reads, vault cash | Optional; public RPC fallbacks from `@phlux/config`. |
 | `HEDERA_ACCOUNT_ID`, `HEDERA_PRIVATE_KEY`, `HEDERA_NETWORK` | HCS logging | Absent → dry-run. |
 | `HCS_TOPIC_ID` | HCS logging | Required for real logging; without it (and with creds) logging is `skipped`. |
+| `MAX_QUOTE_DIVERGENCE_BPS` | outlier filter | Default `1000` (10%). Quotes further than this from the reference move from `ranked` to `errors` (thin or broken pools). No reference → no filter. |
 | `AGENT_ENS_NAME` | DecisionRecord `agent` | Default `phlux.eth`. |
 | `X402_PAYTO_HEDERA_ACCOUNT` | the paid route | See `payments/`. |
 

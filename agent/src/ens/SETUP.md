@@ -10,12 +10,12 @@ Sources: [durin L1Resolver.sol](https://github.com/namestonehq/durin/blob/main/s
 
 ## State read from mainnet (2026-12-04)
 
-| | Value |
-|---|---|
-| `phluxtrade.eth` resolver (Universal Resolver) | `0x2a4dF28898223bA336137248892F54622D08b6a4` (UUPS proxy → impl `0x565b0F45…57C5`) |
-| `addr(phluxtrade.eth)` | `0x02f9be9D8844aFe421fE622025956340963E7a22` (holds the root text role on the resolver) |
-| Selectors present in impl | `setText(bytes,string,string)`, `setAddress(bytes,uint256,bytes)`, `multicall(bytes[])`, `grantRootRoles`, `hasRootRoles` |
-| `alice.phluxtrade.eth` today | resolves to empty (wildcard reaches the resolver; no records yet) |
+|                                                | Value                                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `phluxtrade.eth` resolver (Universal Resolver) | `0x2a4dF28898223bA336137248892F54622D08b6a4` (UUPS proxy → impl `0x565b0F45…57C5`)                                        |
+| `addr(phluxtrade.eth)`                         | `0x02f9be9D8844aFe421fE622025956340963E7a22` (holds the root text role on the resolver)                                   |
+| Selectors present in impl                      | `setText(bytes,string,string)`, `setAddress(bytes,uint256,bytes)`, `multicall(bytes[])`, `grantRootRoles`, `hasRootRoles` |
+| `alice.phluxtrade.eth` today                   | resolves to empty (wildcard reaches the resolver; no records yet)                                                         |
 
 ## Steps
 
@@ -26,22 +26,23 @@ Sources: [durin L1Resolver.sol](https://github.com/namestonehq/durin/blob/main/s
    Cost: ~64k gas (≈ $0.17 at 1.7 gwei).
 3. **Set env vars** on the agent (Vercel):
 
-   | Var | Value | Notes |
-   |---|---|---|
-   | `ENS_PARENT` | `phluxtrade.eth` | default |
-   | `ENS_RESOLVER` | (optional) | Default: discovered via ENS from `ENS_PARENT` |
-   | `RPC_URL_ETHEREUM` | mainnet RPC | optional; defaults from `@phlux/config` |
-   | `AGENT_PRIVATE_KEY` | registrar key from step 1 | already in `agent/.env.example` |
-   | `ENS_REGISTER_LIVE` | `true` | **only** when you want `POST /v1/agents {dryRun:false}` to broadcast |
-   | `PUBLIC_BASE_URL` | e.g. `https://<agent>.vercel.app` | used for the card / endpoint records |
+   | Var                 | Value                                       | Notes                                                                                                                                                                                                                                                               |
+   | ------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `ENS_PARENT`        | `phluxtrade.eth`                            | default                                                                                                                                                                                                                                                             |
+   | `ENS_RESOLVER`      | (optional)                                  | Default: discovered via ENS from `ENS_PARENT`                                                                                                                                                                                                                       |
+   | `RPC_URL_ETHEREUM`  | mainnet RPC                                 | optional; defaults from `@phlux/config`                                                                                                                                                                                                                             |
+   | `AGENT_PRIVATE_KEY` | registrar key from step 1                   | already in `agent/.env.example`                                                                                                                                                                                                                                     |
+   | `ENS_REGISTER_LIVE` | `true`                                      | **only** when you want `POST /v1/agents {dryRun:false}` to broadcast                                                                                                                                                                                                |
+   | `PUBLIC_BASE_URL`   | e.g. `https://<agent>.vercel.app`           | used for the card / endpoint records                                                                                                                                                                                                                                |
+   | `ADMIN_TOKEN`       | long random string (`openssl rand -hex 32`) | **required** for `{dryRun:false}`: the request must send `authorization: Bearer <ADMIN_TOKEN>`. Unset → live registration is refused with `403 admin_token_required`; wrong/missing header → `401 unauthorized`. Dry runs need no token. Compared in constant time. |
 
-4. **Verify:** run `curl -XPOST $API/v1/agents -d '{"handle":"alice","owner":"0x…"}' -H 'content-type: application/json'`. It is a dry run and returns `to`, `data` and the records. Then make the same call with `"dryRun":false`, and check `GET $API/v1/agents/alice` or app.ens.domains/alice.phluxtrade.eth.
+4. **Verify:** run `curl -XPOST $API/v1/agents -d '{"handle":"alice","owner":"0x…"}' -H 'content-type: application/json'`. It is a dry run and returns `to`, `data` and the records. Then make the same call with `"dryRun":false` and `-H "authorization: Bearer $ADMIN_TOKEN"`, and check `GET $API/v1/agents/alice` or app.ens.domains/alice.phluxtrade.eth.
 
 ## Costs (mainnet, measured with `eth_estimateGas` on 2026-12-04, 1.7 gwei, ETH ≈ $1585)
 
-| Action | Gas | ≈ USD |
-|---|---|---|
-| One-time `grantRootRoles` | 64k | $0.17 |
+| Action                                                        | Gas  | ≈ USD                        |
+| ------------------------------------------------------------- | ---- | ---------------------------- |
+| One-time `grantRootRoles`                                     | 64k  | $0.17                        |
 | Per agent: one `multicall` with 3 addresses + 10 text records | 906k | $2.44 (≈ $0.63 at 0.44 gwei) |
 
 ## Trade-offs

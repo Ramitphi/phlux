@@ -1,7 +1,9 @@
 // Agent names on ENS (free routes):
 //   GET  /v1/agents/:name   alice | alice.phluxtrade.eth -> addresses + text records, read via ENS
 //   POST /v1/agents         {handle, owner, dryRun?, ...profile} -> predicted name, records, tx
+// Live registration (dryRun:false) needs `authorization: Bearer <ADMIN_TOKEN>`; see ens/SETUP.md.
 // TODO(payments): live registration should be x402-paid and owner-signed before going public.
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiRoute } from '../../types.local';
@@ -63,6 +65,12 @@ const STATUS: Record<EnsError['code'], 403 | 409 | 503> = {
   signer_not_authorized: 503,
 };
 
+/** Constant-time compare: hashing first gives equal-length buffers whatever the input lengths. */
+export function tokenMatches(given: string, expected: string): boolean {
+  const h = (s: string) => createHash('sha256').update(s).digest();
+  return given.length > 0 && timingSafeEqual(h(given), h(expected));
+}
+
 export function createAgentsApp(deps: AgentsDeps = {}): Hono {
   const env = deps.env ?? process.env;
   const parent = ensParent(env);
@@ -88,6 +96,20 @@ export function createAgentsApp(deps: AgentsDeps = {}): Hono {
     const parsed = registerBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_body', issues: parsed.error.issues }, 400);
     const { handle, owner, dryRun, ...profile } = parsed.data;
+    if (!dryRun) {
+      // Live registration spends the registrar key's ETH: admin only. Dry runs stay open.
+      if (!env.ADMIN_TOKEN)
+        return c.json(
+          { error: 'admin_token_required', message: 'live registration needs ADMIN_TOKEN set' },
+          403,
+        );
+      const bearer = /^Bearer\s+(.+)$/i.exec(c.req.header('authorization') ?? '')?.[1] ?? '';
+      if (!tokenMatches(bearer.trim(), env.ADMIN_TOKEN))
+        return c.json(
+          { error: 'unauthorized', message: 'authorization: Bearer <ADMIN_TOKEN>' },
+          401,
+        );
+    }
     const baseUrl = env.PUBLIC_BASE_URL ?? new URL(c.req.url).origin;
     const records = buildRecords({ handle, owner, baseUrl, ...profile }, parent);
     try {

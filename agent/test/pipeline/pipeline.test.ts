@@ -157,4 +157,41 @@ describe('quotePipeline', () => {
     const none = await quotePipeline(REQ, deps());
     expect(none.reasons.join(' ')).toMatch(/no vault given/);
   });
+
+  it('moves quotes far from the reference out of ranked into errors', async () => {
+    const thin = venue('uniswap', ['ethereum', 'base', 'robinhood'], async (r) =>
+      quoteAt('uniswap', r.token.chain === 'robinhood' ? 6402.9 : 285.5, 0.01)(r),
+    );
+    const res = await quotePipeline(
+      REQ,
+      deps({ venues: async () => [thin, sodax], references: async () => [ref(285.01)] }),
+    );
+    expect(res.ranked.some((r) => r.chain === 'robinhood')).toBe(false);
+    expect(res.ranked.length).toBeGreaterThan(0);
+    const err = res.errors.filter((e) => e.chain === 'robinhood');
+    expect(err.length).toBeGreaterThan(0);
+    expect(err[0]).toMatchObject({
+      venue: 'uniswap',
+      error: 'price 2,147% off reference (thin pool?)',
+    });
+    expect(res.reasons.join(' ')).toMatch(
+      /dropped uniswap · robinhood · \S+: \$6402\.90 is 2,147% off/,
+    );
+    // sodax at 299.9 is 5.2% off: inside the 10% default.
+    expect(res.ranked.some((r) => r.chain === 'hedera')).toBe(true);
+  });
+
+  it('honours MAX_QUOTE_DIVERGENCE_BPS and keeps everything without a reference', async () => {
+    vi.stubEnv('MAX_QUOTE_DIVERGENCE_BPS', '1');
+    try {
+      const tight = await quotePipeline(REQ, deps());
+      expect(tight.ranked.map((r) => r.chain)).not.toContain('hedera'); // 299.9 vs 300 = 3.3 bps
+      expect(tight.errors.some((e) => e.chain === 'hedera')).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const noRef = await quotePipeline(REQ, deps({ references: async () => [] }));
+    expect(noRef.errors).toEqual([]);
+    expect(noRef.ranked.length).toBe((await quotePipeline(REQ, deps())).ranked.length);
+  });
 });
