@@ -96,6 +96,57 @@ describe('/v1/accounts', () => {
     expect(evmAlias).not.toHaveBeenCalled();
   });
 
+  it('EVM payer on /:owner/intents: payer must equal :owner (403 otherwise)', async () => {
+    const evmPayer = privateKeyToAccount(generatePrivateKey()).address;
+    const stub = stubFacilitator(evmPayer.toLowerCase());
+    const app = createAccountsApp({
+      deps: () => accountDeps(),
+      pipeline: () => pipelineDeps(),
+      evmAlias: vi.fn(),
+      llm: null,
+      now: () => NOW,
+      payment: {
+        options: paymentOptions('testnet'),
+        facilitators: [stub.client],
+        payTo: () => '0.0.1001',
+      },
+      payerNetwork: () => 'eip155:8453',
+    });
+    const body = { asset: 'GOOGL', side: 'buy', notionalUsd: 50 };
+    const ok = await paidPost(app, `/${evmPayer}/intents`, body);
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { owner: string }).owner).toBe(evmPayer); // checksummed
+    const no = await paidPost(app, `/${ALIAS}/intents`, body);
+    expect(no.status).toBe(403);
+    expect(stub.calls.settle).toBe(1); // the refused request is not settled
+  });
+
+  it('prefers c.get("payerNetwork") set by paid() over the header', async () => {
+    const { Hono } = await import('hono');
+    const app = new Hono<{ Variables: { payerNetwork: string } }>();
+    app.use(async (c, next) => {
+      c.set('payerNetwork', 'eip155:8453');
+      await next();
+    });
+    const evmPayer = privateKeyToAccount(generatePrivateKey()).address;
+    const stub = stubFacilitator(evmPayer);
+    app.route(
+      '/',
+      createAccountsApp({
+        deps: () => accountDeps(),
+        evmAlias: async () => null, // would fail if the Hedera path were taken
+        now: () => NOW,
+        payment: {
+          options: paymentOptions('testnet'),
+          facilitators: [stub.client],
+          payTo: () => '0.0.1001',
+        },
+      }),
+    );
+    const res = await paidPost(app as never, '/', {});
+    expect(res.status).toBe(200);
+  });
+
   it('paymentNetwork reads accepted.network from the payment header', async () => {
     const { Hono } = await import('hono');
     const h = new Hono().get('/', (c) => c.text(paymentNetwork(c) ?? 'none'));

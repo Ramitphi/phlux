@@ -90,6 +90,10 @@ const paymentHeaderOf = (c: Context) =>
   c.req.header('payment-signature') ?? c.req.header('x-payment');
 const hasPayment = (c: Context) => !!paymentHeaderOf(c);
 
+/** `c.get('payerNetwork')` from paid() (WP-37, #47) when present, else the payment header. */
+const networkOf = (c: Context): string | undefined =>
+  (c.get('payerNetwork' as never) as string | undefined) ?? paymentNetwork(c);
+
 /** CAIP-2 network of the x402 payment (v2 `accepted.network`, v1 top-level `network`). */
 export function paymentNetwork(c: Context): string | undefined {
   const h = paymentHeaderOf(c);
@@ -141,7 +145,7 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
             ? ({
                 kind: 'x402',
                 payer,
-                network: (opts.payerNetwork ?? paymentNetwork)(c),
+                network: (opts.payerNetwork ?? networkOf)(c),
                 owner: auth,
               } as const)
             : ({ kind: 'owner', auth: auth! } as const);
