@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import type { Address, Hex } from 'viem';
+import { decodeFunctionData, type Address, type Hex } from 'viem';
 import {
   AuthError,
   NonceStore,
@@ -8,6 +8,9 @@ import {
   mirrorEvmAlias,
   openAccount,
   planCreateVaults,
+  vaultConfig,
+  DEFAULT_VAULT_FACTORY,
+  FACTORY_ABI,
   predictOffline,
   predictVault,
   resolveOwner,
@@ -122,41 +125,42 @@ describe('vault', () => {
     const hash = `0x${'ab'.repeat(32)}` as Hex;
     const chain = chainMock();
     const owner = privateKeyToAccount(generatePrivateKey()).address;
-    const a = await predictVault(
-      owner,
-      { factory: FACTORY, initCodeHash: hash, live: false },
-      chain,
-    );
+    const a = await predictVault(owner, { factory: FACTORY, initCodeHash: hash }, chain);
     expect(a).toBe(predictOffline(FACTORY, owner, hash));
     expect(chain.predict).not.toHaveBeenCalled();
-    expect(await predictVault(owner, { live: false }, chain)).toBeNull();
+    expect(await predictVault(owner, {}, chain)).toBeNull();
   });
 
-  it('plans createVault per chain; dry run never sends, even with a key, unless VAULTS_LIVE', async () => {
-    const chain = chainMock();
+  it('plans an unsigned createVault(owner, agent) for the owner on chains without a vault', () => {
     const deployed = { base: true, robinhood: false, arbitrum: false };
-    const cfg = { factory: FACTORY, agent: AGENT, live: false, adminKey: generatePrivateKey() };
-    const plans = await planCreateVaults(VAULT, ['arbitrum', 'base'], deployed, cfg, chain);
-    expect(plans.map((p) => p.status)).toEqual(['dry-run', 'exists']);
-    expect(plans[0]).toMatchObject({ to: FACTORY, chainId: 42161 });
-    expect(plans[0]!.data!.startsWith('0x')).toBe(true);
-    expect(chain.sent).toEqual([]);
-    const live = await planCreateVaults(
-      VAULT,
-      ['robinhood'],
-      deployed,
-      { ...cfg, live: true },
-      chain,
-    );
-    expect(live[0]).toMatchObject({ status: 'sent', txHash: '0xabc' });
-    const none = await planCreateVaults(
-      VAULT,
-      ['base'],
-      { ...deployed, base: false },
-      { live: false },
-      chain,
-    );
+    const plans = planCreateVaults(VAULT, ['arbitrum', 'base'], deployed, {
+      factory: FACTORY,
+      agent: AGENT,
+    });
+    expect(plans.map((p) => p.status)).toEqual(['sign', 'exists']);
+    expect(plans[0]).toMatchObject({ from: VAULT, to: FACTORY, chainId: 42161, value: '0' });
+    const call = decodeFunctionData({ abi: FACTORY_ABI, data: plans[0]!.data! });
+    expect(call).toEqual({ functionName: 'createVault', args: [VAULT, AGENT] });
+    const none = planCreateVaults(VAULT, ['robinhood'], deployed, { factory: FACTORY });
     expect(none[0]).toMatchObject({ status: 'not-configured' });
+    expect(none[0]!.note).toMatch(/PHLUX_AGENT_ADDRESS/);
+  });
+
+  it('vaultConfig: live factory by default; agent from PHLUX_AGENT_ADDRESS, else AGENT_PRIVATE_KEY', () => {
+    expect(vaultConfig({})).toEqual({ factory: DEFAULT_VAULT_FACTORY });
+    expect(DEFAULT_VAULT_FACTORY).toBe('0x29280D2DB68C4Ed9087C1f5DA64876c030A01199');
+    const key = generatePrivateKey();
+    expect(vaultConfig({ AGENT_PRIVATE_KEY: key })).toMatchObject({
+      agent: privateKeyToAccount(key).address,
+      agentSource: 'AGENT_PRIVATE_KEY',
+    });
+    expect(
+      vaultConfig({
+        AGENT_PRIVATE_KEY: key,
+        PHLUX_AGENT_ADDRESS: AGENT,
+        VAULT_FACTORY_ADDRESS: VAULT,
+      }),
+    ).toMatchObject({ factory: VAULT, agent: AGENT, agentSource: 'PHLUX_AGENT_ADDRESS' });
   });
 });
 
@@ -182,9 +186,10 @@ describe('accounts core', () => {
     const r = await openAccount(owner, { handle: 'bot-one' }, d);
     expect(r.vaults.map((v) => [v.chain, v.status])).toEqual([
       ['base', 'exists'],
-      ['robinhood', 'dry-run'],
-      ['arbitrum', 'dry-run'],
+      ['robinhood', 'sign'],
+      ['arbitrum', 'sign'],
     ]);
+    expect(r.agent).toEqual({ address: AGENT, source: 'config' });
     expect(r.ens).toMatchObject({ name: 'bot-one.phluxtrade.eth', live: false });
     expect((r.ens as { records: { addresses: object } }).records.addresses).toEqual({
       base: VAULT,

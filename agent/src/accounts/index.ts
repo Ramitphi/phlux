@@ -76,7 +76,10 @@ export async function accountFor(
 
 export interface OpenResult {
   account: Account;
+  /** Unsigned createVault txs for the owner to sign and send (one per chain without a vault). */
   vaults: CreateVaultPlan[];
+  /** Agent key written into new vaults, or null with a warning when none is configured. */
+  agent: { address: string; source: string } | { address: null; warning: string };
   /** Always a dry run here: live ENS writes stay behind the admin route (POST /v1/agents). */
   ens?: (RegisterResult & { records: unknown }) | { error: string; message: string };
 }
@@ -88,8 +91,14 @@ export async function openAccount(
 ): Promise<OpenResult> {
   const account = await accountFor(owner, deps);
   const chains = opts.chains?.length ? opts.chains : VAULT_CHAINS;
-  const vaults = await planCreateVaults(owner, chains, account.deployed, deps.vault, deps.chain);
-  const out: OpenResult = { account, vaults };
+  const vaults = planCreateVaults(owner, chains, account.deployed, deps.vault);
+  const agent: OpenResult['agent'] = deps.vault.agent
+    ? { address: deps.vault.agent, source: deps.vault.agentSource ?? 'config' }
+    : {
+        address: null,
+        warning: 'no Phlux agent address: set PHLUX_AGENT_ADDRESS or AGENT_PRIVATE_KEY',
+      };
+  const out: OpenResult = { account, vaults, agent };
   if (opts.handle) {
     const parent = ensParent(deps.ens?.env);
     const addresses = account.vault
@@ -126,10 +135,14 @@ export interface ExecuteRequest {
   side: Side;
   notionalUsd: number;
   pipeline: PipelineResponse;
+  /** Default true; the executor's own live gates still apply when false. */
+  dryRun: boolean;
 }
+/** Executor outcome, passed through as-is (e.g. dry_run, sent, needs_rebalance, blocked). */
 export interface ExecuteResult {
-  status: 'not-configured' | 'dry-run' | 'submitted' | 'failed';
+  status: string;
   txHash?: string;
+  [key: string]: unknown;
   plan?: unknown;
   message?: string;
 }
@@ -173,6 +186,7 @@ export async function tradeIntent(
   input: TradeIntentInput,
   execute: ExecuteFn,
   deps: AccountDeps & { pipeline: PipelineDeps; llm?: Llm | null },
+  opts: { dryRun?: boolean } = {},
 ): Promise<TradeIntentResult> {
   let intent: TradeIntentResult['intent'];
   if ('text' in input) {
@@ -219,6 +233,7 @@ export async function tradeIntent(
       side: intent.side,
       notionalUsd: intent.notionalUsd,
       pipeline,
+      dryRun: opts.dryRun !== false,
     });
   return { owner, vault, intent, pipeline, decision: pipeline.decision, execution };
 }

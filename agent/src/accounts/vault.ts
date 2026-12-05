@@ -1,9 +1,9 @@
 // PhluxVaultFactory access: predict an owner's vault, check which chains have it, plan createVault.
 // Contract: contracts/src/PhluxVaultFactory.sol (salt = keccak256(abi.encode(owner)); same address
-// on every chain). Read-only by default; broadcasting needs VAULTS_LIVE=true + factory admin key.
+// on every chain). createVault only accepts msg.sender == owner or the factory admin, so Phlux never
+// broadcasts it: the owner (human wallet or x402 agent wallet) signs the returned unsigned tx.
 import {
   createPublicClient,
-  createWalletClient,
   defineChain,
   encodeAbiParameters,
   encodeFunctionData,
@@ -28,6 +28,13 @@ export const FACTORY_ABI = parseAbi([
   'function predictVault(address owner) view returns (address)',
 ]);
 
+/**
+ * Live PhluxVaultFactory, same address on Base, Arbitrum and Robinhood (admin
+ * 0x9f90F409384F5c6b49537D4A6d5bD277b1C0f967). Source: contracts/deployments/*.json (WP-08 deploy).
+ * TODO: read `factoryFor(chain)` from @phlux/config once #55 lands.
+ */
+export const DEFAULT_VAULT_FACTORY: Address = '0x29280D2DB68C4Ed9087C1f5DA64876c030A01199';
+
 /** Account settings read from env (never set by this module). */
 export interface VaultConfig {
   factory?: Address;
@@ -35,22 +42,31 @@ export interface VaultConfig {
   initCodeHash?: Hex;
   /** Phlux trade-only agent key written into new vaults. */
   agent?: Address;
-  live: boolean;
-  adminKey?: Hex;
+  agentSource?: 'PHLUX_AGENT_ADDRESS' | 'AGENT_PRIVATE_KEY';
 }
 
 const addr = (v?: string) =>
   v && /^0x[0-9a-fA-F]{40}$/.test(v.trim()) ? (v.trim() as Address) : undefined;
 
 export function vaultConfig(env: Env = process.env): VaultConfig {
-  const key = env.AGENT_PRIVATE_KEY?.trim();
   const hash = env.VAULT_INIT_CODE_HASH?.trim();
+  const explicit = addr(env.PHLUX_AGENT_ADDRESS);
+  let derived: Address | undefined;
+  const key = env.AGENT_PRIVATE_KEY?.trim();
+  if (!explicit && key) {
+    try {
+      derived = privateKeyToAccount(key as Hex).address;
+    } catch {
+      derived = undefined; // malformed key: treated as unset
+    }
+  }
+  const agent = explicit ?? derived;
   return {
-    factory: addr(env.VAULT_FACTORY_ADDRESS),
+    factory: addr(env.VAULT_FACTORY_ADDRESS) ?? DEFAULT_VAULT_FACTORY,
     initCodeHash: hash && /^0x[0-9a-fA-F]{64}$/.test(hash) ? (hash as Hex) : undefined,
-    agent: addr(env.PHLUX_AGENT_ADDRESS),
-    live: env.VAULTS_LIVE?.trim() === 'true',
-    adminKey: key ? (key as Hex) : undefined,
+    ...(agent
+      ? { agent, agentSource: explicit ? 'PHLUX_AGENT_ADDRESS' : 'AGENT_PRIVATE_KEY' }
+      : {}),
   };
 }
 
@@ -58,7 +74,6 @@ export function vaultConfig(env: Env = process.env): VaultConfig {
 export interface VaultChainClient {
   getCode(chain: VaultChain, address: Address): Promise<Hex | undefined>;
   predict(chain: VaultChain, factory: Address, owner: Address): Promise<Address>;
-  send?(chain: VaultChain, to: Address, data: Hex, key: Hex): Promise<Hex>;
 }
 
 export const vaultSalt = (owner: Address): Hex =>
@@ -99,12 +114,6 @@ export function rpcVaultClient(env: Env = process.env): VaultChainClient {
         functionName: 'predictVault',
         args: [owner],
       }),
-    send: (c, to, data, key) =>
-      createWalletClient({
-        account: privateKeyToAccount(key),
-        chain: viemChain(c, env),
-        transport: http(rpcUrlsFor(c, env)[0]),
-      }).sendTransaction({ to, data }),
   };
 }
 
@@ -139,52 +148,40 @@ export async function deployedOn(
 export interface CreateVaultPlan {
   chain: VaultChain;
   chainId: number;
-  status: 'exists' | 'dry-run' | 'sent' | 'failed' | 'not-configured';
+  /** `sign`: an unsigned tx for the owner to send (the factory only accepts the owner or its admin). */
+  status: 'exists' | 'sign' | 'not-configured';
+  /** Who must sign: the owner. */
+  from?: Address;
   to?: Address;
   data?: Hex;
-  txHash?: Hex;
+  value?: '0';
   note?: string;
 }
 
-/** One createVault(owner, agent) per chain. Broadcasts only when cfg.live and the admin key are set. */
-export async function planCreateVaults(
+/** One unsigned createVault(owner, agent) per chain without a vault. Never broadcasts. */
+export function planCreateVaults(
   owner: Address,
   chains: readonly VaultChain[],
   deployed: Record<VaultChain, boolean>,
   cfg: VaultConfig,
-  client: VaultChainClient,
-): Promise<CreateVaultPlan[]> {
-  return Promise.all(
-    chains.map(async (chain): Promise<CreateVaultPlan> => {
-      const chainId = getChain(chain).chainId!;
-      if (deployed[chain]) return { chain, chainId, status: 'exists' };
-      if (!cfg.factory || !cfg.agent)
-        return {
-          chain,
-          chainId,
-          status: 'not-configured',
-          note: `${cfg.factory ? 'PHLUX_AGENT_ADDRESS' : 'VAULT_FACTORY_ADDRESS'} is not set`,
-        };
-      const data = encodeFunctionData({
-        abi: FACTORY_ABI,
-        functionName: 'createVault',
-        args: [owner, cfg.agent],
-      });
-      const plan: CreateVaultPlan = { chain, chainId, status: 'dry-run', to: cfg.factory, data };
-      if (!cfg.live || !cfg.adminKey || !client.send) {
-        plan.note =
-          'dry run: the owner can send this tx (owner or factory admin may call createVault)';
-        return plan;
-      }
-      try {
-        return {
-          ...plan,
-          status: 'sent',
-          txHash: await client.send(chain, cfg.factory, data, cfg.adminKey),
-        };
-      } catch (e) {
-        return { ...plan, status: 'failed', note: e instanceof Error ? e.message : String(e) };
-      }
-    }),
-  );
+): CreateVaultPlan[] {
+  return chains.map((chain): CreateVaultPlan => {
+    const chainId = getChain(chain).chainId!;
+    if (deployed[chain]) return { chain, chainId, status: 'exists' };
+    if (!cfg.factory || !cfg.agent)
+      return {
+        chain,
+        chainId,
+        status: 'not-configured',
+        note: cfg.factory
+          ? 'no Phlux agent address: set PHLUX_AGENT_ADDRESS (or AGENT_PRIVATE_KEY)'
+          : 'VAULT_FACTORY_ADDRESS is not set',
+      };
+    const data = encodeFunctionData({
+      abi: FACTORY_ABI,
+      functionName: 'createVault',
+      args: [owner, cfg.agent],
+    });
+    return { chain, chainId, status: 'sign', from: owner, to: cfg.factory, data, value: '0' };
+  });
 }
