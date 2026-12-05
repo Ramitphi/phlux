@@ -51,7 +51,8 @@ describe('names + records', () => {
     expect(coinTypeFor('arbitrum')).toBe(BigInt(0x80000000 + 42161));
     expect([...EVM_CHAINS]).toEqual(['ethereum', 'base', 'robinhood', 'arbitrum']);
     expect(records.texts).toMatchObject({
-      url: 'https://phlux.example/.well-known/agent.json',
+      url: 'https://phlux-kappa.vercel.app/alice',
+      'agent-endpoint[a2a]': 'https://phlux.example/.well-known/agent.json',
       'agent-endpoint[web]': 'https://phlux.example/v1',
       'phlux.hcs.topic': '0.0.777',
       'phlux.hedera.account': '0.0.42',
