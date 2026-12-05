@@ -31,21 +31,15 @@ export async function signed(
   return { owner: acct.address, message, signature: await acct.signMessage({ message }) };
 }
 
-export function chainMock(deployed: string[] = []): VaultChainClient & { sent: string[] } {
-  const sent: string[] = [];
+export function chainMock(deployed: string[] = []): VaultChainClient {
   return {
-    sent,
     predict: vi.fn(async () => VAULT),
     getCode: async (c) => (deployed.includes(c) ? '0x6080' : undefined),
-    send: async (c) => {
-      sent.push(c);
-      return '0xabc' as Hex;
-    },
   };
 }
 
 export const accountDeps = (over: Partial<AccountDeps> = {}): AccountDeps => ({
-  vault: { factory: FACTORY, agent: AGENT, live: false },
+  vault: { factory: FACTORY, agent: AGENT },
   chain: chainMock(['base']),
   handles: new Map(),
   baseUrl: 'https://api.test',
