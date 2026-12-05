@@ -30,7 +30,7 @@ export function WalletButton() {
           key={c.uid}
           disabled={isPending}
           onClick={() => connect({ connector: c })}
-          className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg disabled:opacity-50"
+          className="rounded-md border border-line bg-accent font-semibold px-3 py-1.5 text-sm text-ink disabled:opacity-50"
         >
           {c.type === 'injected' ? 'Connect wallet' : c.name}
         </button>
