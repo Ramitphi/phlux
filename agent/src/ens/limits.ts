@@ -1,4 +1,4 @@
-// Gas guard for live ENS registrations made when an account opens: the agent key pays mainnet gas (~$0.75/name).
+// Gas guard for live ENS registrations paid by the agent key (~$0.75/name on mainnet).
 // In-memory, per instance: a serverless cold start resets it. Follow-up: a shared store (KV/Redis).
 
 const DAY_MS = 86_400_000;
