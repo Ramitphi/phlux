@@ -26,26 +26,26 @@ Sources: [durin L1Resolver.sol](https://github.com/namestonehq/durin/blob/main/s
    Cost: ~64k gas (≈ $0.17 at 1.7 gwei).
 3. **Set env vars** on the agent (Vercel):
 
-   | Var                             | Value                                       | Notes                                                                                                                 |
-   | ------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-   | `ENS_PARENT`                    | `phluxtrade.eth`                            | default                                                                                                               |
-   | `ENS_RESOLVER`                  | (optional)                                  | Default: discovered via ENS from `ENS_PARENT`                                                                         |
-   | `RPC_URL_ETHEREUM`              | mainnet RPC                                 | optional; defaults from `@phlux/config`                                                                               |
-   | `AGENT_PRIVATE_KEY`             | registrar key from step 1                   | already in `agent/.env.example`                                                                                       |
-   | `ENS_REGISTER_LIVE`             | `true`                                      | **only** when you want `POST /v1/agents {dryRun:false}` to broadcast. Otherwise owner-signed calls get `403 live_off` |
-   | `ENS_MAX_REGISTRATIONS_PER_DAY` | default `10`                                | global daily cap on owner-signed live registrations (gas guard)                                                       |
-   | `PUBLIC_BASE_URL`               | e.g. `https://<agent>.vercel.app`           | used for the card / endpoint records. Unset → built from `x-forwarded-proto` + host, so Vercel gives `https://`       |
-   | `ADMIN_TOKEN`                   | long random string (`openssl rand -hex 32`) | operator path for `{dryRun:false}`: `authorization: Bearer <ADMIN_TOKEN>`, no rate limits. Compared in constant time. |
+   | Var                             | Value                                       | Notes                                                                                                                                                                                                    |
+   | ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `ENS_PARENT`                    | `phluxtrade.eth`                            | default                                                                                                                                                                                                  |
+   | `ENS_RESOLVER`                  | (optional)                                  | Default: discovered via ENS from `ENS_PARENT`                                                                                                                                                            |
+   | `RPC_URL_ETHEREUM`              | mainnet RPC                                 | optional; defaults from `@phlux/config`                                                                                                                                                                  |
+   | `AGENT_PRIVATE_KEY`             | registrar key from step 1                   | already in `agent/.env.example`                                                                                                                                                                          |
+   | `ENS_REGISTER_LIVE`             | `true`                                      | **only** when you want names registered on mainnet: on account open (`POST /v1/accounts` with `handle`) and on the admin route `POST /v1/agents {dryRun:false}`. Otherwise both return a dry run         |
+   | `ENS_MAX_REGISTRATIONS_PER_DAY` | default `10`                                | global daily cap on live registrations made when an account opens (gas guard)                                                                                                                            |
+   | `PUBLIC_BASE_URL`               | e.g. `https://<agent>.vercel.app`           | used for the card / endpoint records. Unset → built from `x-forwarded-proto` + host, so Vercel gives `https://`                                                                                          |
+   | `ADMIN_TOKEN`                   | long random string (`openssl rand -hex 32`) | **required** for `POST /v1/agents {dryRun:false}` (operators): `authorization: Bearer <ADMIN_TOKEN>`. Unset → `403 admin_token_required`; wrong/missing → `401 unauthorized`. Compared in constant time. |
 
-   **Who can register live (`dryRun:false`)**
+   **The ENS name is registered when the account opens.** On the website the user signs once (OwnerAuth, action `open`). `POST /v1/accounts { handle, chains, auth }` returns the unsigned `createVault` txs, and with `ENS_REGISTER_LIVE=true` the agent key also writes `<handle>.phluxtrade.eth` right away:
 
-   - **Website users sign.** The body carries `auth` = OwnerAuth `{ owner, message, signature }`: an EIP-191 signature by `owner` over the Phlux account message with `action: register` (same format as the accounts API, see `agent/src/accounts/auth.ts`). `auth.owner` must equal `owner` (else `401 owner_mismatch`). The timestamp must be within 5 minutes and the nonce is single-use (`401 expired` / `401 replayed`). Gas guard: one live registration per owner per UTC day and `ENS_MAX_REGISTRATIONS_PER_DAY` overall (`429 rate_limited`). The counters are in memory, per instance.
-   - **Operators use the admin bearer**, which bypasses both limits.
-   - With neither: `403 admin_token_required` if `ADMIN_TOKEN` is unset, otherwise `401 unauthorized`. A name that already has `phlux.owner` returns `409 name_taken` and does not use up the owner's daily slot.
-   - Live response: `{ status: 'sent', txHash, txUrl, name, ensUrl, records }`.
-   - Records: when `addresses` is omitted, `base`, `robinhood` and `arbitrum` point to the owner's PhluxVault (`predictVault(owner)`, which is the same address on every chain, even before deployment), and `ethereum` points to the owner. This applies to dry runs too.
+   - Records: `base`, `robinhood` and `arbitrum` point to `predictVault(owner)` (deterministic, so writing them before the vault tx is mined is fine), and `ethereum` points to the owner.
+   - The response carries `ens: { status: 'sent'|'dry-run'|'taken'|'limited'|'error', name, txHash?, txUrl?, ensUrl?, message? }`.
+   - An ENS failure never fails the account call: the vault txs are still returned.
+   - Gas guard (the agent pays ~$0.75 per name): 1 live registration per owner per UTC day and `ENS_MAX_REGISTRATIONS_PER_DAY` overall, giving `limited`. A taken name (one that already has `phlux.owner`) gives `taken` and doesn't use up the slot. The counters are in memory, per instance.
+   - Operators can still register any name with `POST /v1/agents` and the admin bearer. That route has no limits, and its records also default to the owner's vault.
 
-4. **Verify:** run `curl -XPOST $API/v1/agents -d '{"handle":"alice","owner":"0x…"}' -H 'content-type: application/json'`. It is a dry run and returns `to`, `data` and the records. Then make the same call with `"dryRun":false` and either `-H "authorization: Bearer $ADMIN_TOKEN"` or an `auth` signature, and check `GET $API/v1/agents/alice` or app.ens.domains/alice.phluxtrade.eth.
+4. **Verify:** run `curl -XPOST $API/v1/agents -d '{"handle":"alice","owner":"0x…"}' -H 'content-type: application/json'`. It is a dry run and returns `to`, `data` and the records. Then make the same call with `"dryRun":false` and `-H "authorization: Bearer $ADMIN_TOKEN"`, and check `GET $API/v1/agents/alice` or app.ens.domains/alice.phluxtrade.eth.
 
 ## Costs (mainnet, measured with `eth_estimateGas` on 2026-12-04, 1.7 gwei, ETH ≈ $1585)
 
