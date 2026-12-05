@@ -17,9 +17,11 @@ const HAS_VAULT = false;
 
 function Switch({ label, on }: { label: string; on: boolean }) {
   return (
-    <div className="flex items-center justify-between rounded-md border border-line px-3 py-2 text-sm">
+    <div className="flex items-center justify-between border border-line px-3 py-2 text-sm">
       <span>{label}</span>
-      <span className={`font-mono text-xs ${on ? 'text-accent' : 'text-warn'}`}>
+      <span
+        className={`border px-2 py-0.5 font-mono text-xs ${on ? 'border-ink bg-accent text-ink' : 'border-warn bg-warn/10 text-warn'}`}
+      >
         {on ? 'LIVE' : 'OFF (dry run)'}
       </span>
     </div>
@@ -47,7 +49,7 @@ export default function PolicyPage() {
       </div>
 
       {error && (
-        <p className="rounded-md border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-400">
+        <p className=" border border-reject bg-reject/10 p-3 text-sm text-reject">
           Could not load the policy: {error}
         </p>
       )}
@@ -55,7 +57,7 @@ export default function PolicyPage() {
 
       {policy && (
         <div className="grid gap-6 md:grid-cols-2">
-          <div className="rounded-lg border border-line bg-panel p-5">
+          <div className=" border border-line bg-panel p-5">
             <h2 className="mb-3 font-medium">Default limits</h2>
             <dl className="space-y-3 text-sm">
               {describeLimits(policy.defaults).map((l) => (
@@ -69,7 +71,7 @@ export default function PolicyPage() {
               ))}
             </dl>
           </div>
-          <div className="space-y-3 rounded-lg border border-line bg-panel p-5">
+          <div className="space-y-3 border border-line bg-panel p-5">
             <h2 className="font-medium">Live switches</h2>
             <Switch label="Real orders" on={policy.live.orders} />
             <Switch label="ENS registration" on={policy.live.ensRegister} />
@@ -85,7 +87,7 @@ export default function PolicyPage() {
       )}
 
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-lg border border-line bg-panel p-5">
+        <div className=" border border-line bg-panel p-5">
           <h2 className="font-medium">Owner controls</h2>
           <p className="mb-3 text-xs text-muted">
             Only your wallet can do these.{' '}
@@ -106,7 +108,7 @@ export default function PolicyPage() {
                 <button
                   disabled={!HAS_VAULT}
                   title={HAS_VAULT ? undefined : 'Needs a vault'}
-                  className="shrink-0 rounded-md border border-line px-3 py-1 text-xs disabled:opacity-40"
+                  className="shrink-0 border border-line px-3 py-1 text-xs disabled:opacity-40"
                 >
                   {a.fn}
                 </button>
@@ -114,7 +116,7 @@ export default function PolicyPage() {
             ))}
           </ul>
         </div>
-        <div className="rounded-lg border border-line bg-panel p-5">
+        <div className=" border border-line bg-panel p-5">
           <h2 className="font-medium">What the agent can do</h2>
           <p className="mb-3 text-xs text-muted">Nothing else: every other call reverts.</p>
           <ul className="space-y-2 text-sm">
