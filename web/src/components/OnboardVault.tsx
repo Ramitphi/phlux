@@ -2,6 +2,7 @@
 
 // Onboard "Your vault" (WP-44): vault address + per-chain status from GET /v1/accounts/:owner, and
 // "Create my vault on Base" reusing BuyPanel's flow (OwnerAuth open → POST /v1/accounts → wallet tx).
+// The chosen handle rides along in that one call; the agent registers the ENS name when live.
 import { useState } from 'react';
 import {
   useAccount,
@@ -18,8 +19,12 @@ import {
   ownerAuthMessage,
   pickOpenTx,
   randomNonce,
+  pickEns,
   type Account,
+  type EnsResult,
 } from '@/lib/buy';
+import { ensFor } from '@/lib/ens';
+import { OnboardEnsResult } from '@/components/OnboardEnsResult';
 import { vaultRows } from '@/lib/onboard-live';
 
 const CREATE_CHAIN: ChainKey = 'base';
@@ -33,6 +38,8 @@ const walletErr = (e: unknown) => {
 
 export function OnboardVault(p: {
   owner: Address;
+  /** A valid, available handle to register with the vault, or '' for none. */
+  handle: string;
   account: Account | undefined;
   loading: boolean;
   error: string | null;
@@ -46,6 +53,7 @@ export function OnboardVault(p: {
   const pub = usePublicClient({ chainId });
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [ens, setEns] = useState<EnsResult | null>(null);
 
   const rows = vaultRows(p.account);
   const onBase = p.account?.deployed[CREATE_CHAIN] === true;
@@ -63,7 +71,8 @@ export function OnboardVault(p: {
       });
       const auth = { owner, message, signature: await signMessageAsync({ message }) };
       setBusy('Asking the agent…');
-      const res = await buyApi.open(auth, [CREATE_CHAIN]);
+      const res = await buyApi.open(auth, [CREATE_CHAIN], p.handle || undefined);
+      setEns(pickEns(res));
       const plan = (res as { vaults?: { chain: string; status?: string }[] }).vaults?.find(
         (v) => v.chain === CREATE_CHAIN,
       );
@@ -134,9 +143,13 @@ export function OnboardVault(p: {
           disabled={!!busy}
           className="w-full border border-line bg-accent py-2 font-semibold text-ink disabled:opacity-40"
         >
-          {busy ?? 'Create my vault on Base'}
+          {busy ??
+            (p.handle
+              ? `Create my vault on Base as ${ensFor(p.handle)}`
+              : 'Create my vault on Base')}
         </button>
       )}
+      {ens && <OnboardEnsResult ens={ens} />}
       {err && <p className="text-xs text-reject">{err}</p>}
     </div>
   );

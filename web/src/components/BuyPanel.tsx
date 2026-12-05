@@ -26,16 +26,20 @@ import {
   createVaultTx,
   depositTx,
   formatCash,
+  isAgentHandle,
   ownerAuthMessage,
+  pickEns,
   pickOpenTx,
   randomNonce,
   resultCopy,
   stepState,
   type AccountAction,
+  type EnsResult,
   type ResultCopy,
   type StepStatus,
   type UnsignedTx,
 } from '@/lib/buy';
+import { OnboardEnsResult, OnboardNameInput } from '@/components/OnboardEnsResult';
 
 const BTN =
   'rounded-md border border-line bg-accent px-4 py-2 font-semibold text-ink disabled:opacity-40';
@@ -105,6 +109,8 @@ export function BuyPanel(p: { winner: ChainKey; asset: string; notionalUsd: numb
   const [amount, setAmount] = useState('');
   const [picked, setPicked] = useState<ChainKey | null>(null);
   const [result, setResult] = useState<{ copy: ResultCopy; decision?: string } | null>(null);
+  const [handle, setHandle] = useState('');
+  const [ens, setEns] = useState<EnsResult | null>(null);
 
   const acct = useQuery({
     queryKey: ['phlux-account', address],
@@ -190,7 +196,8 @@ export function BuyPanel(p: { winner: ChainKey; asset: string; notionalUsd: numb
 
   const createVault = () =>
     run('Creating vault…', async () => {
-      const res = await buyApi.open(await sign('open'), [chain]);
+      const res = await buyApi.open(await sign('open'), [chain], handle || undefined);
+      setEns(pickEns(res));
       const plan = (res as { vaults?: { chain: string; status?: string }[] }).vaults?.find(
         (v) => v.chain === chain,
       );
@@ -259,10 +266,18 @@ export function BuyPanel(p: { winner: ChainKey; asset: string; notionalUsd: numb
       )}
 
       {steps.vault === 'active' && vault !== null && (
-        <button className={BTN} disabled={!!busy} onClick={createVault}>
-          {busy ?? 'Create my vault (one-time, ~$0.10 gas)'}
-        </button>
+        <div className="space-y-2">
+          <OnboardNameInput value={handle} onChange={setHandle} disabled={!!busy} />
+          <button
+            className={BTN}
+            disabled={!!busy || (!!handle && !isAgentHandle(handle))}
+            onClick={createVault}
+          >
+            {busy ?? 'Create my vault (one-time, ~$0.10 gas)'}
+          </button>
+        </div>
       )}
+      {ens && <OnboardEnsResult ens={ens} />}
 
       {steps.cash === 'active' && (
         <div className="space-y-2">

@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useAccount } from 'wagmi';
 import { useQuery } from '@tanstack/react-query';
-import { OnboardRegister } from '@/components/OnboardRegister';
 import { OnboardVault } from '@/components/OnboardVault';
 import { WalletButton } from '@/components/WalletButton';
 import { buyApi } from '@/lib/buy';
@@ -24,9 +23,7 @@ import { agentApiBase, fetchUiPolicy, type UiPolicy } from '@/lib/policy';
 const API = agentApiBase();
 
 type Check =
-  | { state: 'idle' | 'checking' }
-  | { state: Availability }
-  | { state: 'error'; msg: string };
+  { state: 'idle' | 'checking' } | { state: Availability } | { state: 'error'; msg: string };
 
 function Step(props: { n: number; title: string; done?: boolean; children: React.ReactNode }) {
   return (
@@ -116,19 +113,7 @@ export default function OnboardPage() {
         {isConnected ? <p className="font-mono text-sm text-muted">{address}</p> : <WalletButton />}
       </Step>
 
-      {address && API && (
-        <Step n={2} title="Your vault" done={acct.data?.deployed.base === true}>
-          <OnboardVault
-            owner={address}
-            account={acct.data}
-            loading={acct.isLoading}
-            error={acct.error ? `Could not load your vault: ${acct.error.message}` : null}
-            refetch={acct.refetch}
-          />
-        </Step>
-      )}
-
-      <Step n={3} title="Choose a handle" done={check.state === 'available'}>
+      <Step n={2} title="Choose a handle" done={check.state === 'available'}>
         <div className="flex items-center border border-line bg-bg font-mono text-sm focus-within:border-muted">
           <input
             value={handle}
@@ -154,7 +139,20 @@ export default function OnboardPage() {
         </p>
       </Step>
 
-      <Step n={4} title="Preview my agent" done={!!preview}>
+      {address && API && (
+        <Step n={3} title="Create your vault" done={acct.data?.deployed.base === true}>
+          <OnboardVault
+            owner={address}
+            handle={check.state === 'available' ? handle : ''}
+            account={acct.data}
+            loading={acct.isLoading}
+            error={acct.error ? `Could not load your vault: ${acct.error.message}` : null}
+            refetch={acct.refetch}
+          />
+        </Step>
+      )}
+
+      <Step n={4} title="Preview the ENS records (optional)" done={!!preview}>
         <button
           onClick={runPreview}
           disabled={!address || check.state !== 'available' || busy}
@@ -201,26 +199,15 @@ export default function OnboardPage() {
                 <dd className="font-mono">{preview.calls}</dd>
               </div>
             </dl>
-            {policy?.live.ensRegister && API ? (
-              <OnboardRegister
-                api={API}
-                handle={handle}
-                owner={address}
-                vault={vault}
-                hederaAccountId={hedera}
-                liveOn
-                previewed
-              />
-            ) : (
-              <p className=" border border-line p-3 text-xs text-muted">
-                This is a dry run: nothing was written. Live registration is switched on by the
-                operator — currently{' '}
-                <strong className={policy?.live.ensRegister ? 'text-accent-ink' : 'text-warn'}>
-                  {policy ? (policy.live.ensRegister ? 'ON' : 'OFF') : 'unknown'}
-                </strong>
-                .
-              </p>
-            )}
+
+            <p className=" border border-line p-3 text-xs text-muted">
+              This is a dry run: nothing was written. Live registration is switched on by the
+              operator — currently{' '}
+              <strong className={policy?.live.ensRegister ? 'text-accent-ink' : 'text-warn'}>
+                {policy ? (policy.live.ensRegister ? 'ON' : 'OFF') : 'unknown'}
+              </strong>
+              .
+            </p>
           </div>
         )}
       </Step>

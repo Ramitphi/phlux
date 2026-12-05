@@ -324,6 +324,68 @@ export class BuyError extends Error {
   }
 }
 
+/** Agent name rule of POST /v1/accounts `handle` (agent/src/api/accounts openBody). */
+export const isAgentHandle = (h: string) => /^[a-z0-9-]{3,32}$/.test(h);
+
+/** `ens` of a POST /v1/accounts response (WP-43): what happened to the agent name. */
+export interface EnsResult {
+  status: 'sent' | 'dry-run' | 'taken' | 'limited' | 'error';
+  name: string;
+  txHash?: string;
+  txUrl?: string;
+  ensUrl?: string;
+  message?: string;
+}
+
+export function pickEns(res: unknown): EnsResult | null {
+  const e = (res as { ens?: unknown } | null)?.ens as Partial<EnsResult> | undefined;
+  return e && typeof e.status === 'string' && typeof e.name === 'string' ? (e as EnsResult) : null;
+}
+
+export interface EnsCopy {
+  tone: ResultTone;
+  title: string;
+  line?: string;
+  links: { href: string; label: string }[];
+}
+
+/** ENS result → plain words + links (Etherscan, app.ens.domains). */
+export function ensResultCopy(e: EnsResult): EnsCopy {
+  const ensUrl = e.ensUrl ?? `https://app.ens.domains/${encodeURIComponent(e.name)}`;
+  const txUrl =
+    e.txUrl ?? (e.txHash ? `${getChain('ethereum').explorerUrl}/tx/${e.txHash}` : undefined);
+  const later = (why: string) => ({ tone: 'warn' as const, title: `${e.name} was not registered`, line: why, links: [] });
+  switch (e.status) {
+    case 'sent':
+      return {
+        tone: 'ok',
+        title: `${e.name} is yours`,
+        links: [
+          ...(txUrl ? [{ href: txUrl, label: 'Transaction on Etherscan' }] : []),
+          { href: ensUrl, label: 'Open in app.ens.domains' },
+        ],
+      };
+    case 'dry-run':
+      return later('Live ENS registration is switched off by the operator, so this was a dry run.');
+    case 'taken':
+      return {
+        tone: 'warn',
+        title: `${e.name} is already taken`,
+        line: 'Your vault is ready; pick another name later.',
+        links: [{ href: ensUrl, label: 'See who holds it' }],
+      };
+    case 'limited':
+      return later('Too many registrations right now. Your vault is ready; try the name later.');
+    default:
+      return {
+        tone: 'bad',
+        title: `Could not register ${e.name}`,
+        line: e.message ?? 'The agent hit an error while registering the name.',
+        links: [],
+      };
+  }
+}
+
 /** Accounts API client. Plain fetch; no mock fallback (unreachable → BuyError). */
 export function createBuyClient(baseUrl = '', fetchImpl: typeof fetch = (...a) => fetch(...a)) {
   const base = baseUrl.replace(/\/$/, '');
@@ -348,7 +410,9 @@ export function createBuyClient(baseUrl = '', fetchImpl: typeof fetch = (...a) =
     call<T>(path, { method: 'POST', body: JSON.stringify(body) });
   return {
     account: (owner: Address) => call<Account>(`/v1/accounts/${owner}`),
-    open: (auth: OwnerAuth, chains: ChainKey[]) => post<unknown>('/v1/accounts', { auth, chains }),
+    /** `handle` (optional) also registers `<handle>.phluxtrade.eth` when the operator has ENS live. */
+    open: (auth: OwnerAuth, chains: ChainKey[], handle?: string) =>
+      post<unknown>('/v1/accounts', { auth, chains, ...(handle ? { handle } : {}) }),
     intent: (owner: Address, body: { asset: string; notionalUsd: number; auth: OwnerAuth }) =>
       post<IntentResponse>(`/v1/accounts/${owner}/intents`, {
         ...body,
