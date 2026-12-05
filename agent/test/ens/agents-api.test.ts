@@ -3,6 +3,8 @@ import { createAgentsApp, route, tokenMatches } from '../../src/api/agents';
 import { EnsError, type ResolvedAgent } from '../../src/ens';
 
 const OWNER = '0x02f9be9D8844aFe421fE622025956340963E7a22' as const;
+const VAULT = '0x3333333333333333333333333333333333333333' as const;
+const vaultOf = async () => VAULT; // keeps tests offline (no predictVault RPC)
 const post = (body: unknown) => ({
   method: 'POST',
   headers: { 'content-type': 'application/json' },
@@ -34,7 +36,7 @@ describe('/v1/agents', () => {
   });
 
   it('POST validates the body', async () => {
-    const res = await createAgentsApp({ env: {} }).request(
+    const res = await createAgentsApp({ env: {}, vaultOf }).request(
       '/',
       post({ handle: 'x', owner: 'nope' }),
     );
@@ -50,7 +52,11 @@ describe('/v1/agents', () => {
       calls: 1,
       live: false,
     }));
-    const app = createAgentsApp({ env: { PUBLIC_BASE_URL: 'https://p.example' }, register });
+    const app = createAgentsApp({
+      env: { PUBLIC_BASE_URL: 'https://p.example' },
+      register,
+      vaultOf,
+    });
     const res = await app.request('/', post({ handle: 'Alice', owner: OWNER }));
     expect(res.status).toBe(200);
     expect(register).toHaveBeenCalledWith(
@@ -66,10 +72,11 @@ describe('/v1/agents', () => {
     const register = vi.fn(async () => {
       throw new EnsError('live_disabled', 'no');
     });
-    const res = await createAgentsApp({ env: { ADMIN_TOKEN: 'sekret' }, register }).request(
-      '/',
-      authed(post({ handle: 'alice', owner: OWNER, dryRun: false }), 'sekret'),
-    );
+    const res = await createAgentsApp({
+      env: { ADMIN_TOKEN: 'sekret' },
+      register,
+      vaultOf,
+    }).request('/', authed(post({ handle: 'alice', owner: OWNER, dryRun: false }), 'sekret'));
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: 'live_disabled' });
   });
@@ -85,7 +92,7 @@ describe('/v1/agents', () => {
         calls: 1,
         live: true,
       }));
-      return { register, app: createAgentsApp({ env, register }) };
+      return { register, app: createAgentsApp({ env, register, vaultOf }) };
     };
 
     it('refuses with 403 admin_token_required when ADMIN_TOKEN is unset', async () => {
@@ -122,6 +129,51 @@ describe('/v1/agents', () => {
       expect(tokenMatches('a', 'a')).toBe(true);
       expect(tokenMatches('a', 'b')).toBe(false);
       expect(tokenMatches('', '')).toBe(false);
+    });
+  });
+
+  describe('records', () => {
+    const mk = () => {
+      const register = vi.fn(async () => ({
+        name: 'alice.phluxtrade.eth',
+        resolver: OWNER,
+        to: OWNER,
+        data: '0x' as const,
+        calls: 1,
+        live: false,
+      }));
+      return createAgentsApp({ env: {}, register, vaultOf });
+    };
+
+    it('default to the owner vault on vault chains; ethereum stays the owner', async () => {
+      const res = await mk().request('/', post({ handle: 'alice', owner: OWNER }));
+      expect(((await res.json()) as { records: { addresses: object } }).records.addresses).toEqual({
+        ethereum: OWNER,
+        base: VAULT,
+        robinhood: VAULT,
+        arbitrum: VAULT,
+      });
+    });
+
+    it('explicit addresses win', async () => {
+      const res = await mk().request(
+        '/',
+        post({ handle: 'alice', owner: OWNER, addresses: { base: OWNER } }),
+      );
+      expect(((await res.json()) as { records: { addresses: object } }).records.addresses).toEqual({
+        base: OWNER,
+      });
+    });
+
+    it('use https from x-forwarded-proto when PUBLIC_BASE_URL is unset', async () => {
+      const init = post({ handle: 'alice', owner: OWNER });
+      const res = await mk().request('http://phlux.vercel.app/', {
+        ...init,
+        headers: { ...init.headers, 'x-forwarded-proto': 'https', host: 'phlux.vercel.app' },
+      });
+      expect(await res.json()).toMatchObject({
+        records: { texts: { 'agent-endpoint[web]': 'https://phlux.vercel.app/v1' } },
+      });
     });
   });
 });
