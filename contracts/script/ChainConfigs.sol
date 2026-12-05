@@ -14,13 +14,14 @@ library ChainConfigs {
     uint256 internal constant ETHEREUM = 1;
     uint256 internal constant BASE = 8453;
     uint256 internal constant ROBINHOOD = 4663;
+    uint256 internal constant ARBITRUM = 42161;
 
     // Uniswap Permit2, same address on every chain: https://github.com/Uniswap/permit2#deployment-addresses
     address internal constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
-    // Circle CCTP v2 TokenMessengerV2, same address on Ethereum and Base:
+    // Circle CCTP v2 TokenMessengerV2, same address on Ethereum, Base and Arbitrum:
     // https://developers.circle.com/cctp/evm-smart-contracts
     address internal constant CCTP_TOKEN_MESSENGER_V2 = 0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d;
-    // LI.FI diamond on Ethereum and Base: `transactionRequest.to` / `estimate.approvalAddress` of
+    // LI.FI diamond on Ethereum, Base and Arbitrum: `transactionRequest.to` / `estimate.approvalAddress` of
     // GET https://li.quest/v1/quote?fromChain=8453&toChain=4663&fromToken=<USDC>... (LI.FI API, 2026-12-05).
     address internal constant LIFI_DIAMOND = 0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE;
 
@@ -73,6 +74,22 @@ library ChainConfigs {
     address internal constant RH_NVDAON = 0xf1b95AE4E7700b962714702EA53784Dc8492a856;
     address internal constant RH_TSLAON = 0xB197F36C25BA9b66960688882A4dC595C6b04309;
 
+    // ---------------------------------------------------------------- Arbitrum One (42161)
+    // Vault + cash chain only (WP-38): no stock token has a Uniswap route on 42161 (spikes/wp-38-arbitrum),
+    // so the token list is just USDC. Addresses below could not be `cast codesize`-checked: Arbitrum RPCs
+    // are blocked in the WP-38 environment. Run the check in DEPLOY.md step 6 before broadcasting.
+    // Native USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
+    address internal constant ARB_USDC = 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
+    // https://github.com/Uniswap/universal-router/blob/main/deploy-addresses/arbitrum.json
+    // V2_1_2 is the `to` the Uniswap Trading API returns for /swap on 42161 (checked 2026-12-05); V2 is the v4 launch router.
+    address internal constant ARB_UR_V2_1_2 = 0x2d01411773c8C24805306E89A41F7855C3c4Fe65;
+    address internal constant ARB_UR_V2 = 0xA51afAFe0263b40EdaEf0Df8781eA9aa03E381a3;
+
+    // CCTP v2 TokenMessengerV2 is CREATE2-deployed at the same address on every EVM chain, Arbitrum included:
+    // https://developers.circle.com/cctp/evm-smart-contracts  (CCTP_TOKEN_MESSENGER_V2 above)
+    // LI.FI diamond on 42161: `transactionRequest.to` of GET https://li.quest/v1/quote?fromChain=42161&toChain=8453...
+    // (2026-12-05), same address as on Ethereum/Base (LIFI_DIAMOND above).
+
     /// @notice Factory config for `chainId`. Reverts on chains Phlux does not deploy to.
     function get(uint256 chainId) internal pure returns (PhluxVaultFactory.ChainConfig memory c) {
         c.permit2 = PERMIT2;
@@ -93,6 +110,11 @@ library ChainConfigs {
             c.tokens[0] = RH_USDG;
             (c.tokens[1], c.tokens[2], c.tokens[3], c.tokens[4]) = (RH_GOOGL, RH_AAPL, RH_NVDA, RH_TSLA);
             (c.tokens[5], c.tokens[6], c.tokens[7], c.tokens[8]) = (RH_GOOGLON, RH_AAPLON, RH_NVDAON, RH_TSLAON);
+        } else if (chainId == ARBITRUM) {
+            c.cashToken = ARB_USDC;
+            c.targets = _list(ARB_UR_V2_1_2, ARB_UR_V2, PERMIT2, LIFI_DIAMOND, CCTP_TOKEN_MESSENGER_V2);
+            c.tokens = new address[](1);
+            c.tokens[0] = ARB_USDC;
         } else {
             revert UnsupportedChain(chainId);
         }
