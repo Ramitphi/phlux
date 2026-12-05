@@ -10,8 +10,7 @@ export interface OwnerAuth {
   signature: Hex;
 }
 
-/** `register`: live ENS registration of `<handle>.phluxtrade.eth` (POST /v1/agents). */
-export type AccountAction = 'open' | 'intent' | 'register';
+export type AccountAction = 'open' | 'intent';
 export type Auth =
   | { kind: 'owner'; auth: OwnerAuth }
   | {
@@ -44,7 +43,7 @@ export class AuthError extends Error {
 /**
  * The fixed message a wallet signs. Lines, in order:
  *   Phlux account
- *   action: open|intent|register
+ *   action: open|intent
  *   owner: 0x…
  *   timestamp: <ISO 8601>
  *   nonce: <8-64 chars of [A-Za-z0-9]>
@@ -59,7 +58,7 @@ export function authMessage(a: {
 }
 
 const MESSAGE_RE =
-  /^Phlux account\naction: (open|intent|register)\nowner: (0x[0-9a-fA-F]{40})\ntimestamp: (\S+)\nnonce: ([A-Za-z0-9]{8,64})$/;
+  /^Phlux account\naction: (open|intent)\nowner: (0x[0-9a-fA-F]{40})\ntimestamp: (\S+)\nnonce: ([A-Za-z0-9]{8,64})$/;
 
 /** Remembers used nonces until they expire. In-memory: per instance (fine for 5-min validity). */
 export class NonceStore {
