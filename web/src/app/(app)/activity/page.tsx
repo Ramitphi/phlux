@@ -19,7 +19,7 @@ const API = process.env.NEXT_PUBLIC_AGENT_API_URL;
 
 function Time({ e }: { e: ActivityEntry }) {
   return (
-    <a href={e.hashscanUrl} target="_blank" rel="noreferrer" className="font-mono text-xs text-muted hover:text-accent">
+    <a href={e.hashscanUrl} target="_blank" rel="noreferrer" className="font-mono text-xs text-muted hover:text-brand">
       #{e.sequenceNumber} · {entryDate(e).toLocaleString()}
     </a>
   );
@@ -28,9 +28,9 @@ function Time({ e }: { e: ActivityEntry }) {
 function Decision({ e, m, network }: { e: ActivityEntry; m: DecisionMessage; network: HederaNetwork }) {
   const venue = chosenVenue(m);
   return (
-    <li className="rounded-lg border border-line bg-panel p-4">
+    <li className="border border-line bg-panel p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded border px-2 py-0.5 text-xs font-medium uppercase ${DECISION_STYLES[m.decision]}`}>
+        <span className={`border px-2 py-0.5 text-xs font-medium uppercase ${DECISION_STYLES[m.decision]}`}>
           {m.decision}
         </span>
         {venue && <span className="font-mono text-sm">{venue}</span>}
@@ -45,7 +45,7 @@ function Decision({ e, m, network }: { e: ActivityEntry; m: DecisionMessage; net
           {m.txHashes.map((h) => {
             const l = txLink(h, network, m.chain);
             return l.url ? (
-              <a key={h} href={l.url} target="_blank" rel="noreferrer" className="font-mono text-accent hover:underline">
+              <a key={h} href={l.url} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline">
                 {l.label} ↗
               </a>
             ) : (
@@ -60,8 +60,8 @@ function Decision({ e, m, network }: { e: ActivityEntry; m: DecisionMessage; net
 
 function Ledger({ e, m }: { e: ActivityEntry; m: LedgerMessage }) {
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-lg border border-line px-4 py-2 text-sm">
-      <span className={m.type === 'revenue' ? 'text-accent' : 'text-warn'}>
+    <li className="flex flex-wrap items-center gap-3 border border-line bg-panel px-4 py-2 text-sm">
+      <span className={m.type === 'revenue' ? 'text-accent-ink' : 'text-warn'}>
         {m.type === 'revenue' ? '+' : '−'}
         {m.amount} {m.token}
       </span>
@@ -90,7 +90,7 @@ export default function ActivityPage() {
         {data?.topicId ? (
           <p className="mt-1 text-sm text-muted">
             Every decision is recorded on Hedera Consensus Service · topic{' '}
-            <a href={data.topicUrl ?? '#'} target="_blank" rel="noreferrer" className="font-mono text-accent hover:underline">
+            <a href={data.topicUrl ?? '#'} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline">
               {data.topicId}
             </a>{' '}
             ({data.network}){isFetching && ' · refreshing…'}
@@ -101,13 +101,13 @@ export default function ActivityPage() {
       </div>
 
       {error && (
-        <p className="rounded-lg border border-red-400/40 bg-red-400/10 p-4 text-sm text-red-400">
+        <p className="border border-reject bg-reject/10 p-4 text-sm text-reject">
           Could not load activity: {error.message}
         </p>
       )}
       {!data && !error && <p className="text-sm text-muted">Loading activity…</p>}
       {data && !data.topicId && (
-        <p className="rounded-lg border border-dashed border-line p-8 text-center text-muted">
+        <p className="border border-dashed border-line p-8 text-center text-muted">
           Hedera log not set up yet. Decisions will appear here once the agent has an HCS topic.
         </p>
       )}

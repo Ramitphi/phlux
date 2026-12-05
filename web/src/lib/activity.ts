@@ -79,10 +79,10 @@ export function chosenVenue(d: DecisionRecord): string | null {
 }
 
 export const DECISION_STYLES: Record<DecisionRecord['decision'], string> = {
-  execute: 'border-accent/40 bg-accent/10 text-accent',
-  wait: 'border-line bg-bg text-muted',
-  escalate: 'border-warn/40 bg-warn/10 text-warn',
-  reject: 'border-red-400/40 bg-red-400/10 text-red-400',
+  execute: 'border-ink bg-accent text-ink',
+  wait: 'border-line bg-panel text-muted',
+  escalate: 'border-warn bg-warn/10 text-warn',
+  reject: 'border-reject bg-reject/10 text-reject',
 };
 
 /** Consensus timestamp ("seconds.nanos") or ISO string → Date. */
