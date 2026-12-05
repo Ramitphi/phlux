@@ -21,8 +21,10 @@ import {
   agentName,
   buildRecords,
   ensParent,
+  findNameByOwner,
   mainnetClient,
   registerAgent,
+  rememberName,
   type EnsDeps,
 } from '../ens';
 import { RegistrationLimiter } from '../ens/limits';
@@ -84,6 +86,8 @@ export interface BuyDeps {
   /** Owner → vault (accounts `predictVault`); same address on every chain. */
   vaultOf: (owner: Address) => Promise<Address | null>;
   ens?: EnsDeps;
+  /** Owner → existing agent name (one name per owner). Default: ens `findNameByOwner`. */
+  findName?: (owner: Address) => Promise<string | null>;
   ensLimiter: RegistrationLimiter;
   /** Gas drain guard for createVault: VAULTS_MAX_PER_DAY (default 20). */
   vaultLimiter: RegistrationLimiter;
@@ -180,9 +184,19 @@ async function vaultStep(owner: Address, vault: Address, chain: ChainKey, deps: 
   }
 }
 
-async function ensStep(owner: Address, vault: Address, handle: string, deps: BuyDeps) {
+async function ensStep(owner: Address, vault: Address, wanted: string | undefined, deps: BuyDeps) {
   const env = deps.ens?.env ?? deps.env;
   const parent = ensParent(env);
+  // One name per owner: an existing name wins and `handle` is ignored.
+  const find = deps.findName ?? ((o: Address) => findNameByOwner(o, { ...deps.ens, env }));
+  let owned: string | null;
+  try {
+    owned = await find(owner);
+  } catch (e) {
+    return { status: 'error', message: `ENS owner lookup failed: ${msg(e)}` } as Step;
+  }
+  if (owned) return { status: 'done', name: owned, message: 'owner already has a name' } as Step;
+  const handle = wanted ?? defaultHandle(owner);
   let name: string;
   try {
     name = agentName(handle, parent);
@@ -192,8 +206,10 @@ async function ensStep(owner: Address, vault: Address, handle: string, deps: Buy
   const client = deps.ens?.client ?? mainnetClient(env);
   try {
     const existing = await client.getEnsText({ name, key: TEXT_KEYS.owner });
-    if (existing?.toLowerCase() === owner.toLowerCase())
+    if (existing?.toLowerCase() === owner.toLowerCase()) {
+      rememberName(owner, name);
       return { status: 'done', name, message: 'already registered to this owner' } as Step;
+    }
     if (existing) return { status: 'skipped', name, message: `name taken by ${existing}` } as Step;
   } catch (e) {
     return { status: 'error', name, message: `ENS lookup failed: ${msg(e)}` } as Step;
@@ -227,6 +243,7 @@ async function ensStep(owner: Address, vault: Address, handle: string, deps: Buy
     );
     if (!tx.live || !tx.txHash)
       return { status: 'dry-run', name, message: 'ENS_REGISTER_LIVE is off', records } as Step;
+    rememberName(owner, name);
     return {
       status: 'sent',
       name,
@@ -370,7 +387,7 @@ export async function oneClickBuy(
   if (out.steps.vault.status === 'error') return stop('vault', out.steps.vault);
   const vaultReady = ['done', 'sent'].includes(out.steps.vault.status);
 
-  out.steps.ens = await ensStep(owner, vault, req.handle ?? defaultHandle(owner), deps);
+  out.steps.ens = await ensStep(owner, vault, req.handle, deps);
 
   out.steps.fund = await fundStep(owner, vault, req, vaultReady, deps);
   if (out.steps.fund.status === 'error') return stop('fund', out.steps.fund);
