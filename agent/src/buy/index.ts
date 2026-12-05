@@ -38,6 +38,7 @@ import {
   verifyPermit,
   type Permit,
 } from './permit';
+import { isLive } from '../live';
 
 export type { Permit } from './permit';
 type Env = Record<string, string | undefined>;
@@ -158,7 +159,7 @@ async function vaultStep(owner: Address, vault: Address, chain: ChainKey, deps: 
     args: [owner, agent],
   });
   const plan = { to: deps.vault.factory, data };
-  if (deps.env.VAULTS_LIVE !== 'true')
+  if (!isLive('VAULTS_LIVE', deps.env))
     return { status: 'dry-run', message: 'VAULTS_LIVE is off: createVault not sent', plan } as Step;
   const admin = readKey(deps.env.FACTORY_ADMIN_PRIVATE_KEY);
   if (!admin.key)
@@ -206,7 +207,7 @@ async function ensStep(owner: Address, vault: Address, handle: string, deps: Buy
     },
     parent,
   );
-  const live = env.ENS_REGISTER_LIVE === 'true';
+  const live = isLive('ENS_REGISTER_LIVE', env);
   if (live) {
     const hit = deps.ensLimiter.reserve(owner, (deps.now ?? Date.now)());
     if (hit)
@@ -282,7 +283,7 @@ async function fundStep(
     { to: token, data: transferFromCalldata(owner, vault, shortfall), call: 'transferFrom' },
   ];
   const agent = readKey(deps.env.AGENT_PRIVATE_KEY);
-  if (deps.env.EXECUTE_LIVE !== 'true' || !agent.key || !vaultReady)
+  if (!isLive('EXECUTE_LIVE', deps.env) || !agent.key || !vaultReady)
     return {
       status: 'dry-run',
       amount: String(shortfall),
@@ -333,7 +334,7 @@ async function tradeStep(
     notionalUsd: req.notionalUsd,
     pipeline,
     // Web never sends dryRun: the server's EXECUTE_LIVE switch decides; an explicit true still simulates.
-    dryRun: req.dryRun ?? deps.env.EXECUTE_LIVE !== 'true',
+    dryRun: req.dryRun ?? !isLive('EXECUTE_LIVE', deps.env),
   });
   return { trade, pipeline };
 }

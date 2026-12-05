@@ -27,6 +27,7 @@ import {
   type AgentRecords,
   type EvmChainKey,
 } from './records';
+import { isLive } from '../live';
 
 export * from './records';
 
@@ -199,7 +200,7 @@ export async function registerAgent(
   };
   if (input.dryRun !== false) return result;
 
-  if (env.ENS_REGISTER_LIVE !== 'true') {
+  if (!isLive('ENS_REGISTER_LIVE', env as Record<string, string | undefined>)) {
     throw new EnsError(
       'live_disabled',
       'refusing to broadcast: set ENS_REGISTER_LIVE=true to register on mainnet',

@@ -106,10 +106,13 @@ describe('registerAgent', () => {
     expect(wallet.sendTransaction).not.toHaveBeenCalled();
   });
 
-  it('refuses to broadcast unless ENS_REGISTER_LIVE=true', async () => {
+  it('refuses to broadcast when ENS_REGISTER_LIVE=false', async () => {
     const wallet = { account: { address: OWNER }, sendTransaction: vi.fn() };
     await expect(
-      registerAgent({ ...input, dryRun: false }, { env: {}, client: mockClient(), wallet }),
+      registerAgent(
+        { ...input, dryRun: false },
+        { env: { ENS_REGISTER_LIVE: 'false' }, client: mockClient(), wallet },
+      ),
     ).rejects.toMatchObject({
       code: 'live_disabled',
     });

@@ -29,6 +29,7 @@ import { readVaultCash } from '../pipeline/cash';
 import type { CashByChain } from '../ranking';
 import { erc20BalanceAbi, vaultAbi } from './abi';
 import { explainError } from './revert';
+import { isLive } from '../live';
 
 export { decodeRevert, explainError } from './revert';
 export { vaultAbi } from './abi';
@@ -117,7 +118,7 @@ export const applySlippage = (amountOut: bigint, bps: number): bigint =>
 export const liveEnabled = (
   req: Pick<ExecuteRequest, 'dryRun'>,
   env: Record<string, string | undefined>,
-) => req.dryRun === false && env.EXECUTE_LIVE === 'true' && !!env.AGENT_PRIVATE_KEY;
+) => req.dryRun === false && isLive('EXECUTE_LIVE', env) && !!env.AGENT_PRIVATE_KEY;
 
 function viemChain(chain: ChainKey, env: Record<string, string | undefined>) {
   const cfg = getChain(chain);

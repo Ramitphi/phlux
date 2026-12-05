@@ -101,10 +101,13 @@ export function ensClient(owner: string | null = null) {
   };
 }
 
+export const LIVE_OFF = { VAULTS_LIVE: 'false', ENS_REGISTER_LIVE: 'false', EXECUTE_LIVE: 'false' };
+
 export function buyDeps(over: Partial<BuyDeps> & { rpc?: BuyChain } = {}) {
   const execute = vi.fn(async () => ({ status: 'dry_run' }));
   const ensSend = vi.fn(async () => hash(999));
-  const env = { AGENT_PRIVATE_KEY: AGENT_KEY, ...over.env };
+  // Live switches default ON in production (WP-45); tests start from all-off and opt in.
+  const env = { ...LIVE_OFF, AGENT_PRIVATE_KEY: AGENT_KEY, ...over.env };
   const deps: BuyDeps = {
     rpc: mockRpc().rpc,
     vault: { factory: FACTORY, agent: AGENT },

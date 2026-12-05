@@ -27,6 +27,7 @@ import {
   type Llm,
 } from '../../planner';
 import { PREVIEW_MAX_NOTIONAL_USD, rateLimiter } from '../preview';
+import { isLive } from '../../live';
 
 type Env = Record<string, string | undefined>;
 
@@ -174,7 +175,7 @@ export function createUiApp(opts: UiOptions = {}): Hono {
       previewMaxUsd: PREVIEW_MAX_NOTIONAL_USD,
       live: {
         orders: env().ORDERS_LIVE?.trim() === 'true',
-        ensRegister: env().ENS_REGISTER_LIVE?.trim() === 'true',
+        ensRegister: isLive('ENS_REGISTER_LIVE', env() as Record<string, string | undefined>),
       },
       hederaNetwork: network(),
     }),
