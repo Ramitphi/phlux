@@ -14,6 +14,7 @@ import type { PipelineDeps } from '../../pipeline';
 import { defaultDeps } from '../../pipeline/defaults';
 import type { Llm } from '../../planner';
 import { tradeExecutor } from './execute';
+import { readKey } from '../../buy/keys';
 import {
   AuthError,
   IntentError,
@@ -200,7 +201,10 @@ export function createAccountsApp(opts: AccountsRouteOptions = {}) {
   app.get('/:owner', async (c) => {
     const owner = ownerParam(c);
     if (!owner) return c.json({ error: 'invalid_owner', message: 'expected 0x address' }, 400);
-    return c.json(await accountFor(owner, deps(), { handle: c.req.query('handle') }));
+    const d = deps();
+    // `agent`: the Phlux agent address, i.e. the spender for the one-click buy's USDC permit (POST /v1/buy).
+    const agent = readKey(process.env.AGENT_PRIVATE_KEY).address ?? d.vault.agent ?? null;
+    return c.json({ ...(await accountFor(owner, d, { handle: c.req.query('handle') })), agent });
   });
 
   app.post(
