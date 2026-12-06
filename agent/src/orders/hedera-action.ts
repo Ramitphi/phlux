@@ -5,6 +5,7 @@ import type { DecisionRecord, Quote } from '@phlux/config';
 import type { PublishInput } from '../hedera/hcs';
 import type { PipelineResponse } from '../pipeline';
 import type { AssociationStatus } from '../venues/sodax';
+import { isLive } from '../live';
 
 export interface ActionConfig {
   live: boolean;
@@ -17,7 +18,7 @@ export interface ActionConfig {
 export function actionConfig(env: Record<string, string | undefined>): ActionConfig {
   const max = Number(env.HEDERA_ACTION_MAX_USD);
   return {
-    live: env.HEDERA_ACTION_LIVE === 'true',
+    live: isLive('HEDERA_ACTION_LIVE', env),
     maxUsd: env.HEDERA_ACTION_MAX_USD && Number.isFinite(max) && max > 0 ? max : 5,
     maxCallsPerDay: 3,
     network: env.HEDERA_NETWORK === 'testnet' ? 'testnet' : 'mainnet',

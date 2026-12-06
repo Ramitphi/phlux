@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Quote } from '@phlux/config';
 import { createHederaActionApp, route } from '../../src/api/hedera-action';
-import { hashscanTxUrl, type ActionDeps } from '../../src/orders/hedera-action';
+import { actionConfig, hashscanTxUrl, type ActionDeps } from '../../src/orders/hedera-action';
 import type { PipelineResponse } from '../../src/pipeline';
 
 const quote = {
@@ -103,7 +103,7 @@ function setup(
     }),
     sleep: async () => undefined,
   };
-  const vars = { ...env, ...(o.live ? { HEDERA_ACTION_LIVE: 'true' } : {}) };
+  const vars = { ...env, HEDERA_ACTION_LIVE: o.live ? 'true' : 'false' };
   const app = createHederaActionApp({ env: () => vars, deps: () => deps });
   const buy = async (b: unknown, headers: Record<string, string> = auth) => {
     const res = await app.request('/buy', { method: 'POST', headers, body: JSON.stringify(b) });
@@ -190,5 +190,13 @@ describe('POST /admin/hedera/buy', () => {
     await buy({ notionalUsd: 3 });
     expect((await buy({ notionalUsd: 3 })).status).toBe(429);
     expect(deps.execute).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('actionConfig live default', () => {
+  it('is live when HEDERA_ACTION_LIVE is unset; "false" is the kill switch', () => {
+    expect(actionConfig({}).live).toBe(true);
+    expect(actionConfig({ HEDERA_ACTION_LIVE: 'true' }).live).toBe(true);
+    expect(actionConfig({ HEDERA_ACTION_LIVE: 'false' }).live).toBe(false);
   });
 });

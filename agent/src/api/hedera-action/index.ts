@@ -1,5 +1,5 @@
 // POST /admin/hedera/buy {asset, notionalUsd} (WP-51): ADMIN_TOKEN-gated Hedera DeFi action.
-// Dry run unless HEDERA_ACTION_LIVE=true; ≤ HEDERA_ACTION_MAX_USD; ≤ 3 live calls/day/instance.
+// Live by default (HEDERA_ACTION_LIVE=false is the kill switch); ≤ HEDERA_ACTION_MAX_USD; ≤ 3 live calls/day/instance.
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { tokensFor } from '@phlux/config';

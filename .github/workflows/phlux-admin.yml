@@ -11,9 +11,9 @@ on:
         options: [scheduler-run, hedera-buy, ens-manager]
         default: scheduler-run
       live:
-        description: 'Live (unchecked = dry run / plan only)'
+        description: 'Live (on by default; untick for a dry run / plan only)'
         type: boolean
-        default: false
+        default: true
       notional:
         description: 'USD notional (hedera-buy only)'
         type: string
