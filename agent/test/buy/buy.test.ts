@@ -261,6 +261,25 @@ describe('oneClickBuy ENS step', () => {
     expect(taken.execute).toHaveBeenCalled();
   });
 
+  it('one name per owner: an existing name wins and the handle is ignored', async () => {
+    const auth = await signed('intent');
+    const { deps, ensSend } = buyDeps({ rpc: rich(), env: live });
+    deps.findName = async () => 'first.phluxtrade.eth';
+    const r = await oneClickBuy(auth.owner, req({ auth, handle: 'second' }), deps);
+    expect(r.steps.ens).toMatchObject({ status: 'done', name: 'first.phluxtrade.eth' });
+    expect(ensSend).not.toHaveBeenCalled();
+  });
+
+  it('no name and no handle → default p<8hex> handle', async () => {
+    const auth = await signed('intent');
+    const { deps } = buyDeps({ rpc: rich() });
+    const r = await oneClickBuy(auth.owner, req({ auth }), deps);
+    expect(r.steps.ens).toMatchObject({
+      status: 'dry-run',
+      name: `p${auth.owner.slice(2, 10).toLowerCase()}.phluxtrade.eth`,
+    });
+  });
+
   it('gas guard: one per owner per day, then the global cap', async () => {
     const limiter = new RegistrationLimiter(1);
     const a = await signed('intent', generatePrivateKey(), NOW, 'nonce00001');

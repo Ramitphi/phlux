@@ -1,5 +1,6 @@
 // Agent names on ENS (free routes):
-//   GET  /v1/agents/:name   alice | alice.phluxtrade.eth -> addresses + text records, read via ENS
+//   GET  /v1/agents/:name   alice | alice.phluxtrade.eth -> addresses + text records, owner, vault
+//   GET  /v1/agents/by-owner/:owner -> { name } | 404 (resolver-log lookup, survives restarts)
 //   POST /v1/agents         {handle, owner, dryRun?, ...profile} -> predicted name, records, tx
 // Live registration (dryRun:false) needs `authorization: Bearer <ADMIN_TOKEN>`; see ens/SETUP.md.
 // TODO(payments): live registration should be x402-paid and owner-signed before going public.
@@ -12,8 +13,10 @@ import type { ApiRoute } from '../../types.local';
 import {
   EVM_CHAINS,
   EnsError,
+  TEXT_KEYS,
   buildRecords,
   ensParent,
+  findNameByOwner,
   registerAgent,
   resolveAgent,
   type EnsDeps,
@@ -67,6 +70,18 @@ export interface AgentsDeps extends EnsDeps {
   register?: (input: RegisterInput) => Promise<RegisterResult>;
   /** Owner -> PhluxVault (same address on every vault chain). Default: accounts `predictVault`. */
   vaultOf?: (owner: Address) => Promise<Address | null>;
+  /** Owner -> agent name. Default: ens `findNameByOwner`. */
+  findName?: (owner: Address) => Promise<string | null>;
+}
+
+/** What the web profile page needs, flattened: the handle, owner and vault (Base address). */
+export function agentView(agent: ResolvedAgent) {
+  return {
+    ...agent,
+    handle: agent.name.slice(0, agent.name.indexOf('.')),
+    owner: agent.texts[TEXT_KEYS.owner] ?? null,
+    vault: agent.addresses.base ?? null,
+  };
 }
 
 /** Ethereum = the owner; every vault chain = the owner's vault (deterministic, even before deploy). */
@@ -109,7 +124,21 @@ export function createAgentsApp(deps: AgentsDeps = {}): Hono {
   const register = deps.register ?? ((i: RegisterInput) => registerAgent(i, deps));
   const vaultOf =
     deps.vaultOf ?? ((o: Address) => predictVault(o, vaultConfig(env), rpcVaultClient(env)));
+  const findName = deps.findName ?? ((o: Address) => findNameByOwner(o, deps));
   const app = new Hono();
+
+  app.get('/by-owner/:owner', async (c) => {
+    const owner = c.req.param('owner');
+    if (!/^0x[0-9a-fA-F]{40}$/.test(owner))
+      return c.json({ error: 'invalid_owner', message: 'expected 0x address' }, 400);
+    let name: string | null;
+    try {
+      name = await findName(owner as Address);
+    } catch (e) {
+      return c.json({ error: 'ens_unavailable', message: String(e) }, 502);
+    }
+    return name ? c.json({ name }) : c.json({ error: 'not_found', owner }, 404);
+  });
 
   app.get('/:name', async (c) => {
     let agent: ResolvedAgent;
@@ -122,7 +151,9 @@ export function createAgentsApp(deps: AgentsDeps = {}): Hono {
         bad ? 400 : 502,
       );
     }
-    return agent.found ? c.json(agent) : c.json({ error: 'not_found', name: agent.name }, 404);
+    return agent.found
+      ? c.json(agentView(agent))
+      : c.json({ error: 'not_found', name: agent.name }, 404);
   });
 
   app.post('/', async (c) => {

@@ -21,7 +21,7 @@ export const coinTypeFor = (k: EvmChainKey): bigint => toCoinType(CHAINS[k].chai
 
 export const TEXT_KEYS = {
   description: 'description',
-  url: 'url', // agent card
+  url: 'url', // public profile page on the website
   context: 'agent-context', // ENSIP-26: JSON summary
   endpointWeb: 'agent-endpoint[web]', // ENSIP-26: x402 HTTP API
   endpointA2a: 'agent-endpoint[a2a]', // ENSIP-26: A2A agent card
@@ -32,6 +32,11 @@ export const TEXT_KEYS = {
   owner: 'phlux.owner',
 } as const;
 
+/** The Phlux website; each agent has a profile page at `<web>/<handle>` (WP-46). */
+export const DEFAULT_WEB_URL = 'https://phlux-kappa.vercel.app';
+export const publicWebUrl = (env: Record<string, string | undefined> = process.env) =>
+  (env.PUBLIC_WEB_URL?.trim() || DEFAULT_WEB_URL).replace(/\/+$/, '');
+
 export const DEFAULT_CAPABILITIES = ['quote', 'rank', 'trade', 'rebalance'];
 
 export interface AgentProfile {
@@ -39,6 +44,8 @@ export interface AgentProfile {
   owner: Address;
   /** Public base URL of the Phlux API (e.g. PUBLIC_BASE_URL). */
   baseUrl: string;
+  /** Website base for the profile `url` record. Default: PUBLIC_WEB_URL, else DEFAULT_WEB_URL. */
+  webUrl?: string;
   /** Vault (or agent) address per EVM chain. */
   addresses?: Partial<Record<EvmChainKey, Address>>;
   hederaAccountId?: string;
@@ -70,9 +77,11 @@ export function buildRecords(agent: AgentProfile, parent = DEFAULT_ENS_PARENT): 
   const assets = agent.assets ?? [...new Set(ASSETS.map((a) => a.symbol))];
   const card = `${base}/.well-known/agent.json`;
   const api = `${base}/v1`;
+  const web = (agent.webUrl ?? publicWebUrl()).replace(/\/+$/, '');
+  const label = name.slice(0, name.indexOf('.'));
   const texts: Record<string, string> = {
     [TEXT_KEYS.description]: `Phlux trading agent ${name}`,
-    [TEXT_KEYS.url]: card,
+    [TEXT_KEYS.url]: `${web}/${label}`,
     [TEXT_KEYS.endpointWeb]: api,
     [TEXT_KEYS.endpointA2a]: card,
     [TEXT_KEYS.context]: JSON.stringify({ name, capabilities, assets, payments: 'x402' }),

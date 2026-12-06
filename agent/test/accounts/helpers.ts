@@ -42,6 +42,7 @@ export const accountDeps = (over: Partial<AccountDeps> = {}): AccountDeps => ({
   vault: { factory: FACTORY, agent: AGENT },
   chain: chainMock(['base']),
   handles: new Map(),
+  findName: async () => null,
   baseUrl: 'https://api.test',
   ...over,
 });

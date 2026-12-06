@@ -6,6 +6,7 @@ import type { ChainKey, Side } from '@phlux/config';
 import {
   buildRecords,
   ensParent,
+  findNameByOwner,
   registerAgent,
   resolveAgent,
   TEXT_KEYS,
@@ -42,23 +43,29 @@ export interface AccountDeps {
   ens?: EnsDeps;
   /** owner (lowercase) → handle opened through this instance. In-memory hint; ENS is the source of truth. */
   handles?: Map<string, string>;
+  /** Owner → name lookup that survives restarts. Default: ens `findNameByOwner` (resolver logs). */
+  findName?: (owner: Address) => Promise<string | null>;
   baseUrl?: string;
 }
 
 const NONE = Object.fromEntries(VAULT_CHAINS.map((c) => [c, false])) as Record<VaultChain, boolean>;
 
-/** ENS name for `owner` if `handle` (or a handle opened here) resolves with phlux.owner = owner. */
-async function ensFor(
+/**
+ * ENS name for `owner`: `handle` (or a handle opened here) if it resolves with phlux.owner = owner,
+ * else the resolver-log lookup (`findNameByOwner`), which works after a cold start.
+ */
+export async function ensFor(
   owner: Address,
   deps: AccountDeps,
   handle?: string,
 ): Promise<string | undefined> {
   const h = handle ?? deps.handles?.get(owner.toLowerCase());
-  if (!h) return undefined;
-  const r = await resolveAgent(h, deps.ens?.client, ensParent(deps.ens?.env)).catch(() => null);
-  return r?.found && r.texts[TEXT_KEYS.owner]?.toLowerCase() === owner.toLowerCase()
-    ? r.name
-    : undefined;
+  if (h) {
+    const r = await resolveAgent(h, deps.ens?.client, ensParent(deps.ens?.env)).catch(() => null);
+    if (r?.found && r.texts[TEXT_KEYS.owner]?.toLowerCase() === owner.toLowerCase()) return r.name;
+  }
+  const find = deps.findName ?? ((o: Address) => findNameByOwner(o, deps.ens));
+  return (await find(owner).catch(() => null)) ?? undefined;
 }
 
 export async function accountFor(
