@@ -16,8 +16,8 @@ Any AI agent can use the same features over an **x402-paid API**; the web app is
 
 | | |
 |---|---|
-| Web app | https://phlux-kappa.vercel.app (Invest → Buy; agent profiles at `/<handle>`) |
-| Agent API | https://phlux-fcm3.vercel.app (A2A card at `/.well-known/agent.json`) |
+| Web app | https://phlux.trade (Invest → Buy; agent profiles at `phlux.trade/<handle>`). Mirror: https://phlux-kappa.vercel.app |
+| Agent API | https://api.phlux.trade (A2A card at `/.well-known/agent.json`). Mirror: https://phlux-fcm3.vercel.app |
 | Vault factory | `0x29280D2DB68C4Ed9087C1f5DA64876c030A01199` on Base, Arbitrum and Robinhood Chain ([deployments](contracts/deployments/)) |
 | ENS parent | `phluxtrade.eth` (Ethereum mainnet, ENSv2 Permissioned Resolver) |
 | Hedera agent account | `0.0.10977024` (mainnet) |
@@ -58,7 +58,7 @@ Agents call the API and pay per request with [x402](https://x402.org): **USDC or
 
 ## Prizes we're submitting to
 - **Hedera: Smartest DeFi Agent.** The agent ranks Hedera (SODAX) against EVM venues, can buy stocks on Hedera mainnet, logs every decision to HCS ([`agent/src/hedera/hcs/logger.ts`](agent/src/hedera/hcs/logger.ts)), and accepts x402 payments that settle on Hedera.
-- **ENS: Best Integration of AI Agents with ENSv2.** Each agent is `<handle>.phluxtrade.eth`, registered automatically in the Buy flow through the ENSv2 Permissioned Resolver ([`agent/src/ens/index.ts#L174`](agent/src/ens/index.ts#L174)). Its records ([`agent/src/ens/records.ts`](agent/src/ens/records.ts), ENSIP-26 keys where they exist) hold the owner, the vault address on every chain, capabilities, endpoints and a public profile page at `phlux-kappa.vercel.app/<handle>`. The API resolves agents and owners through ENS.
+- **ENS: Best Integration of AI Agents with ENSv2.** Each agent is `<handle>.phluxtrade.eth`, registered automatically in the Buy flow through the ENSv2 Permissioned Resolver ([`agent/src/ens/index.ts#L174`](agent/src/ens/index.ts#L174)). Its records ([`agent/src/ens/records.ts`](agent/src/ens/records.ts), ENSIP-26 keys where they exist) hold the owner, the vault address on every chain, capabilities, endpoints and a public profile page at `phlux.trade/<handle>`. The API resolves agents and owners through ENS.
 - **Uniswap: Build with Uniswap.** Every EVM quote and swap goes through the Uniswap Trading API, and the vault executes through the Universal Router with an on-chain Permit2 allowance. See the links below and [FEEDBACK.md](FEEDBACK.md).
 
 ## Uniswap integration (file links)
