@@ -10,6 +10,8 @@ Phlux is **one AI fund-manager agent** (`phluxtrade.eth`) that manages many user
 4. **Trade.** The agent compares the *all-in* price of tokenized US stocks (Ondo, Coinbase, Robinhood tokens) on **Ethereum, Base and Robinhood Chain** (Uniswap Trading API) and **Hedera** (SODAX) against a Chainlink reference, then swaps on the best venue from the vault through the Uniswap Universal Router.
 5. **Audit trail.** Every decision is logged to **Hedera Consensus Service** on mainnet.
 
+**Between clicks, the agent keeps managing every vault.** Every 15 minutes ([`agent/src/scheduler`](agent/src/scheduler), triggered by [`.github/workflows/scheduler.yml`](.github/workflows/scheduler.yml)) it reads each vault's holdings on Base and Robinhood Chain, prices them on every market, and decides whether a **relocation** (sell where a position trades rich, buy the same stock where it's cheaper) or a **cash rebalance** pays after all costs. Above the threshold (default ≥ 1% and ≥ $10) it **moves the money**: same-chain sell → buy, or sell → bridge the cash to the same vault on the other chain (CCTP / LI.FI) → buy once it arrives. Every run, including "hold", is logged to HCS with the numbers. Kill switch: `REBALANCE_LIVE=false`.
+
 Any AI agent can use the same features over an **x402-paid API**; the web app is just another client.
 
 > Built during **ETHGlobal Agentic Markets 2026** (From-Scratch track).
