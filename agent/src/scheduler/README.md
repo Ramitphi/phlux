@@ -68,3 +68,15 @@ curl -sS -X POST "$PHLUX_API_URL/admin/scheduler/run" \
 curl -sS -X POST "$PHLUX_API_URL/admin/scheduler/run" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{}' | jq
 ```
+
+## Clickable admin actions (no CLI): `.github/workflows/phlux-admin.yml`
+
+1. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   `PHLUX_ADMIN_TOKEN` = the agent's `ADMIN_TOKEN` (optional **variable** `PHLUX_API_URL`).
+2. **Actions → "Phlux admin" → Run workflow**, pick an action, tick **live** only for a real run:
+   - `scheduler-run` → `POST /admin/scheduler/run {"dryRun": !live}`
+   - `hedera-buy` → `POST /admin/hedera/buy {"asset":"GOOGL","notionalUsd":<notional>}` (idempotency key
+     `gha-<run id>` when live). The route stays a dry run unless `HEDERA_ACTION_LIVE=true` is set on Vercel.
+   - `ens-manager` → `POST /admin/ens/manager {"live": <live>}`
+3. The JSON response is pretty-printed in the log and in the run's summary page; the job fails on non-2xx.
+   The token is passed via env and never echoed.
