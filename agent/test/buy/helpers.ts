@@ -56,12 +56,14 @@ export async function signPermit(
 export interface RpcState {
   deployed: boolean;
   cash: bigint;
+  /** The owner's wallet USDC (any non-vault address). Default 1000 USDC. */
+  ownerCash: bigint;
   allowance: bigint;
   sendFails?: string;
 }
 
 export function mockRpc(state: Partial<RpcState> = {}) {
-  const s: RpcState = { deployed: false, cash: 0n, allowance: 0n, ...state };
+  const s: RpcState = { deployed: false, cash: 0n, ownerCash: 10n ** 9n, allowance: 0n, ...state };
   let n = 0;
   const send = vi.fn(async (_c: string, _k: Hex, tx: { to: Address; data: Hex }) => {
     if (s.sendFails && tx.data.startsWith(s.sendFails)) throw new Error('reverted');
@@ -69,7 +71,7 @@ export function mockRpc(state: Partial<RpcState> = {}) {
   });
   const rpc: BuyChain = {
     getCode: async (_c, a) => (s.deployed && a === VAULT ? '0x6080' : undefined),
-    read: (async (_c: string, call: { functionName: string }) => {
+    read: vi.fn(async (_c: string, call: { functionName: string; args?: unknown[] }) => {
       switch (call.functionName) {
         case 'name':
           return 'USD Coin';
@@ -78,7 +80,7 @@ export function mockRpc(state: Partial<RpcState> = {}) {
         case 'nonces':
           return 0n;
         case 'balanceOf':
-          return s.cash;
+          return call.args?.[0] === VAULT ? s.cash : s.ownerCash;
         case 'allowance':
           return s.allowance;
         case 'admin':

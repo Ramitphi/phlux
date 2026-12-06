@@ -29,7 +29,12 @@ import {
   type EnsDeps,
 } from '../ens';
 import { RegistrationLimiter } from '../ens/limits';
-import { quotePipeline, type PipelineDeps, type PipelineResponse } from '../pipeline';
+import {
+  quotePipeline,
+  type PipelineDeps,
+  type PipelineResponse,
+  type RankedRow,
+} from '../pipeline';
 import type { BuyChain } from './chain';
 import { readKey } from './keys';
 import {
@@ -331,18 +336,13 @@ async function tradeStep(
   vault: Address,
   req: BuyRequest,
   vaultReady: boolean,
+  pipeline: PipelineResponse,
+  row: RankedRow,
   deps: BuyDeps,
-): Promise<{ trade: ExecuteResult | Step; pipeline: PipelineResponse }> {
-  const pipeline = await quotePipeline(
-    { asset: req.asset, side: req.side, notionalUsd: req.notionalUsd, vault },
-    deps.pipeline,
-  );
-  const skip = (message: string) => ({ trade: { status: 'skipped', message } as Step, pipeline });
-  if (pipeline.decision !== 'execute') return skip(`decision: ${pipeline.decision}`);
-  if (!vaultReady) return skip('vault not deployed yet');
-  const row = pipeline.ranked.find((r) => r.chain === req.chain);
-  if (!row || pipeline.source !== 'live') return skip(`no live quote on ${req.chain}`);
-  const trade = await deps.execute({
+): Promise<ExecuteResult | Step> {
+  // The preflight already decided `execute` on a live row; the executor re-quotes for the vault.
+  if (!vaultReady) return { status: 'skipped', message: 'vault not deployed yet' };
+  return deps.execute({
     owner,
     vault,
     chain: req.chain,
@@ -354,10 +354,60 @@ async function tradeStep(
     // Web never sends dryRun: the server's EXECUTE_LIVE switch decides; an explicit true still simulates.
     dryRun: req.dryRun ?? !isLive('EXECUTE_LIVE', deps.env),
   });
-  return { trade, pipeline };
 }
 
-/** Runs vault → ENS → fund → trade for an authenticated owner. Stops at the first hard failure (ENS is never hard). */
+/** Why the preflight says no trade, in plain words; null = go. */
+function noTradeReason(p: PipelineResponse, row: RankedRow | undefined, chain: BuyChainKey) {
+  if (p.decision !== 'execute') {
+    const closed = p.reasons.some((r) => /MARKET_CLOSED|market closed/i.test(r));
+    return closed ? 'market closed' : `decision: ${p.decision}`;
+  }
+  return row ? null : `no live quote on ${chain}`;
+}
+
+/**
+ * Funds check before any admin/agent gas is spent. Permit: owner wallet + vault cash must cover the
+ * notional and the permit must cover the shortfall. OwnerAuth (no permit): the vault must hold it.
+ */
+async function checkFunds(owner: Address, vault: Address, req: BuyRequest, deps: BuyDeps) {
+  const { address: token, decimals } = cashToken(req.chain);
+  const need = BigInt(Math.round(req.notionalUsd * 10 ** decimals));
+  const bal = (who: Address) =>
+    deps.rpc.read<bigint>(req.chain, {
+      address: token,
+      abi: PERMIT_ABI,
+      functionName: 'balanceOf',
+      args: [who],
+    });
+  let inVault: bigint;
+  let inWallet: bigint;
+  try {
+    [inVault, inWallet] = await Promise.all([bal(vault), req.permit ? bal(owner) : 0n]);
+  } catch (e) {
+    throw new BuyError('funds_unreadable', `could not read USDC balances: ${msg(e)}`, 503);
+  }
+  const usd = (n: bigint) => (Number(n) / 10 ** decimals).toFixed(2);
+  if (inVault + inWallet < need)
+    throw new BuyError(
+      'insufficient_funds',
+      req.permit
+        ? `not enough USDC: wallet $${usd(inWallet)} + vault $${usd(inVault)} < $${usd(need)}. Nothing was moved.`
+        : `vault holds $${usd(inVault)} of $${usd(need)}: sign a USDC permit to fund it. Nothing was moved.`,
+      400,
+    );
+  const shortfall = need > inVault ? need - inVault : 0n;
+  if (req.permit && BigInt(req.permit.value) < shortfall)
+    throw new BuyError(
+      'permit_too_small',
+      `permit covers $${usd(BigInt(req.permit.value))}, the vault needs $${usd(shortfall)}. Nothing was moved.`,
+      400,
+    );
+}
+
+/**
+ * Preflight (policy decision + funds check), then vault → ENS → fund → trade for an authenticated
+ * owner. Nothing is sent unless the decision is `execute`. Stops at the first hard failure (ENS is never hard).
+ */
 export async function oneClickBuy(
   owner: Address,
   req: BuyRequest,
@@ -380,9 +430,27 @@ export async function oneClickBuy(
     reasons: [],
   };
   const stop = (step: string, s: Step) => {
-    out.reasons.push(`stopped at ${step}: ${s.message ?? s.status}`);
+    out.reasons = [`stopped at ${step}: ${s.message ?? s.status}`, ...out.reasons];
     return out;
   };
+
+  // 1. Preflight: decide before moving money. Not `execute` (or no live row) → nothing is sent.
+  const pipeline = await quotePipeline(
+    { asset: req.asset, side: req.side, notionalUsd: req.notionalUsd, vault },
+    deps.pipeline,
+  );
+  out.decision = pipeline.decision;
+  out.reasons = pipeline.reasons;
+  const row =
+    pipeline.source === 'live' ? pipeline.ranked.find((r) => r.chain === req.chain) : undefined;
+  const why = noTradeReason(pipeline, row, req.chain);
+  if (why || !row) {
+    const s = skipped(`${why}: nothing was moved`);
+    out.steps = { vault: s, ens: s, fund: s, trade: s };
+    return out;
+  }
+  // 2. Funds: throws 400 before createVault/ENS when the owner can't pay.
+  await checkFunds(owner, vault, req, deps);
 
   out.steps.vault = await vaultStep(owner, vault, req.chain, deps);
   if (out.steps.vault.status === 'error') return stop('vault', out.steps.vault);
@@ -393,9 +461,6 @@ export async function oneClickBuy(
   out.steps.fund = await fundStep(owner, vault, req, vaultReady, deps);
   if (out.steps.fund.status === 'error') return stop('fund', out.steps.fund);
 
-  const { trade, pipeline } = await tradeStep(owner, vault, req, vaultReady, deps);
-  out.steps.trade = trade;
-  out.decision = pipeline.decision;
-  out.reasons = pipeline.reasons;
+  out.steps.trade = await tradeStep(owner, vault, req, vaultReady, pipeline, row, deps);
   return out;
 }
