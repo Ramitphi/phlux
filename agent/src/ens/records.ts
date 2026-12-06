@@ -1,4 +1,6 @@
-// Record schema for Phlux agent names (<handle>.phluxtrade.eth). Pure: no network.
+// Record schema for Phlux VAULT names (<handle>.phluxtrade.eth). Pure: no network.
+// There is one Phlux agent (the fund manager); its own ENS identity is the parent name (see manager.ts).
+// Each <handle>.<parent> names one user's vault and points back at the manager via `phlux.manager`.
 // Keys follow ENSIP-26 (agent records, Draft) where one exists, ENSIP-5 for url/description,
 // and `phlux.*` otherwise. ENSIP-26: https://docs.ens.domains/ensip/26
 // Addresses use ENSIP-9/11 coin types: https://docs.ens.domains/ensip/11
@@ -30,6 +32,7 @@ export const TEXT_KEYS = {
   capabilities: 'phlux.capabilities', // comma-separated
   assets: 'phlux.assets', // comma-separated tickers
   owner: 'phlux.owner',
+  manager: 'phlux.manager', // the fund-manager agent's ENS name (the parent)
 } as const;
 
 /** Text key on the PARENT name mapping an owner to its handle (log-free reverse lookup, WP-47). */
@@ -38,7 +41,7 @@ export const reverseKey = (owner: string) => `phlux.agent.${owner.toLowerCase()}
 /** Default handle when none is chosen: `p` + the first 8 hex chars of the owner (the /v1/buy default). */
 export const defaultHandle = (owner: string) => `p${owner.slice(2, 10).toLowerCase()}`;
 
-/** The Phlux website; each agent has a profile page at `<web>/<handle>` (WP-46). */
+/** The Phlux website; each vault has a profile page at `<web>/<handle>` (WP-46). */
 export const DEFAULT_WEB_URL = 'https://phlux-kappa.vercel.app';
 export const publicWebUrl = (env: Record<string, string | undefined> = process.env) =>
   (env.PUBLIC_WEB_URL?.trim() || DEFAULT_WEB_URL).replace(/\/+$/, '');
@@ -52,7 +55,7 @@ export interface AgentProfile {
   baseUrl: string;
   /** Website base for the profile `url` record. Default: PUBLIC_WEB_URL, else DEFAULT_WEB_URL. */
   webUrl?: string;
-  /** Vault (or agent) address per EVM chain. */
+  /** Vault address per EVM chain (Ethereum: the owner). */
   addresses?: Partial<Record<EvmChainKey, Address>>;
   hederaAccountId?: string;
   hcsTopicId?: string;
@@ -85,8 +88,11 @@ export function buildRecords(agent: AgentProfile, parent = DEFAULT_ENS_PARENT): 
   const api = `${base}/v1`;
   const web = (agent.webUrl ?? publicWebUrl()).replace(/\/+$/, '');
   const label = name.slice(0, name.indexOf('.'));
+  // Endpoint keys stay: the web profile page reads them, and they already point at the shared
+  // API of the one manager agent that trades this vault.
   const texts: Record<string, string> = {
-    [TEXT_KEYS.description]: `Phlux trading agent ${name}`,
+    [TEXT_KEYS.description]: `Phlux vault ${name}, managed by ${normalize(parent)}`,
+    [TEXT_KEYS.manager]: normalize(parent),
     [TEXT_KEYS.url]: `${web}/${label}`,
     [TEXT_KEYS.endpointWeb]: api,
     [TEXT_KEYS.endpointA2a]: card,
