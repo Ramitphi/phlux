@@ -106,6 +106,19 @@ describe('/v1/buy route', () => {
     expect(seenBase).toBe('https://phlux.test');
   });
 
+  it('400 insufficient_funds with a readable message when wallet + vault < notional (WP-49)', async () => {
+    const { rpc, send } = mockRpc({ ownerCash: 0n });
+    const app = createBuyApp({ deps: () => buyDeps({ rpc }).deps, env: {} });
+    const permit = await signPermit();
+    const res = await app.request('/', post({ asset: 'GOOGL', notionalUsd: 50, permit }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: 'insufficient_funds',
+      message: expect.stringMatching(/Nothing was moved/),
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("accepts the web's exact permit shape (signature, decimal strings); nonce mismatch → 400", async () => {
     const app = createBuyApp({ deps: () => buyDeps({ rpc: mockRpc().rpc }).deps, env: {} });
     const permit = await signPermit(); // {token, owner, spender, value, nonce, deadline, signature}

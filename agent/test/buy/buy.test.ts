@@ -4,6 +4,7 @@ import { BuyError, authenticate, defaultHandle, oneClickBuy, type BuyRequest } f
 import { decodeFunctionData, parseSignature } from 'viem';
 import { PERMIT_ABI, clearPermitDomains, permitCalldata } from '../../src/buy/permit';
 import { RegistrationLimiter } from '../../src/ens/limits';
+import { pipelineDeps } from '../accounts/helpers';
 import { signed } from '../accounts/helpers';
 import {
   ADMIN_KEY,
@@ -183,10 +184,13 @@ describe('oneClickBuy', () => {
     expect(ok.steps.fund.status).toBe('skipped');
     expect(rich.execute).toHaveBeenCalled();
 
+    // WP-49: the funds check now refuses up front (400) instead of failing at the fund step.
     const poor = buyDeps({ rpc: mockRpc({ deployed: true }).rpc });
-    const r = await oneClickBuy(auth.owner, req({ auth }), poor.deps);
-    expect(r.steps.fund).toMatchObject({ status: 'error', message: /sign a permit/ });
-    expect(r.steps.trade).toMatchObject({ status: 'skipped', message: 'not reached' });
+    await expect(oneClickBuy(auth.owner, req({ auth }), poor.deps)).rejects.toMatchObject({
+      code: 'insufficient_funds',
+      status: 400,
+      message: /sign a USDC permit/,
+    });
     expect(poor.execute).not.toHaveBeenCalled();
   });
 
@@ -204,7 +208,7 @@ describe('oneClickBuy', () => {
   });
 
   it('VAULTS_MAX_PER_DAY: over the cap, the vault step is skipped and nothing is sent', async () => {
-    const { rpc, send } = mockRpc();
+    const { rpc, send } = mockRpc({ cash: 10n ** 9n });
     const { deps } = buyDeps({
       rpc,
       env: { VAULTS_LIVE: 'true', FACTORY_ADMIN_PRIVATE_KEY: ADMIN_KEY },
@@ -305,6 +309,113 @@ describe('oneClickBuy ENS step', () => {
     expect(execute).toHaveBeenCalled();
     expect((await oneClickBuy(auth.owner, req({ handle: 'alice' }), deps)).steps.ens.status).toBe(
       'sent',
+    );
+  });
+});
+
+describe('oneClickBuy preflight (WP-49): decide before moving money', () => {
+  const closed = () =>
+    pipelineDeps({
+      references: async () => [
+        {
+          id: 'chainlink',
+          available: () => true,
+          price: async (asset) => ({
+            asset,
+            price: 300,
+            source: 'chainlink',
+            updatedAt: new Date(NOW).toISOString(),
+            marketOpen: false,
+          }),
+        },
+      ],
+    });
+  const allLive = {
+    VAULTS_LIVE: 'true',
+    ENS_REGISTER_LIVE: 'true',
+    EXECUTE_LIVE: 'true',
+    FACTORY_ADMIN_PRIVATE_KEY: ADMIN_KEY,
+  };
+
+  it('market closed (decision wait): every step skipped, nothing read, signed or sent', async () => {
+    const permit = await signPermit();
+    const { rpc, send } = mockRpc();
+    const { deps, execute, ensSend } = buyDeps({ rpc, env: allLive, pipeline: closed() });
+    const r = await oneClickBuy(permit.owner, req({ permit }), deps);
+    expect(r.decision).toBe('wait');
+    expect(r.reasons.join(' ')).toMatch(/market closed/i);
+    for (const s of Object.values(r.steps))
+      expect(s).toMatchObject({ status: 'skipped', message: 'market closed: nothing was moved' });
+    expect(send).not.toHaveBeenCalled(); // no createVault, permit or transferFrom
+    expect(ensSend).not.toHaveBeenCalled(); // no ENS registration
+    expect(execute).not.toHaveBeenCalled();
+    expect(rpc.read).not.toHaveBeenCalledWith(
+      'base',
+      expect.objectContaining({ functionName: 'balanceOf' }),
+    );
+  });
+
+  it('escalate (over maxTradeUsdc): skipped with the decision named, nothing sent', async () => {
+    const permit = await signPermit();
+    const { rpc, send } = mockRpc();
+    const { deps, ensSend } = buyDeps({ rpc, env: allLive });
+    const r = await oneClickBuy(permit.owner, req({ permit, notionalUsd: 5000 }), deps);
+    expect(r.decision).toBe('escalate');
+    expect(r.steps.vault).toMatchObject({ status: 'skipped', message: /decision: escalate/ });
+    expect(send).not.toHaveBeenCalled();
+    expect(ensSend).not.toHaveBeenCalled();
+  });
+
+  it('no live quote row on the requested chain: skipped, nothing sent', async () => {
+    const permit = await signPermit();
+    const { rpc, send } = mockRpc();
+    const { deps } = buyDeps({ rpc, env: allLive });
+    const r = await oneClickBuy(permit.owner, req({ permit, chain: 'robinhood' }), deps);
+    expect(r.steps.fund).toMatchObject({
+      status: 'skipped',
+      message: /no live quote on robinhood/,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('permit but wallet + vault < notional: 400 insufficient_funds before createVault/ENS', async () => {
+    const permit = await signPermit();
+    const { rpc, send } = mockRpc({ ownerCash: 10_000_000n, cash: 5_000_000n });
+    const { deps, execute, ensSend } = buyDeps({ rpc, env: allLive });
+    await expect(oneClickBuy(permit.owner, req({ permit }), deps)).rejects.toMatchObject({
+      code: 'insufficient_funds',
+      status: 400,
+      message: /wallet \$10\.00 \+ vault \$5\.00 < \$50\.00/,
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(ensSend).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('a permit smaller than the shortfall: 400 permit_too_small, nothing sent', async () => {
+    const permit = await signPermit(undefined, { value: 1_000_000n });
+    const { rpc, send } = mockRpc();
+    const { deps } = buyDeps({ rpc, env: allLive });
+    await expect(oneClickBuy(permit.owner, req({ permit }), deps)).rejects.toMatchObject({
+      code: 'permit_too_small',
+      status: 400,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('happy path, all live: createVault, ENS, permit + transferFrom, then trade', async () => {
+    const permit = await signPermit();
+    const { rpc, send } = mockRpc();
+    const { deps, execute, ensSend } = buyDeps({ rpc, env: allLive });
+    const r = await oneClickBuy(permit.owner, req({ permit, handle: 'alice' }), deps);
+    expect(r.decision).toBe('execute');
+    expect(r.steps.vault.status).toBe('sent');
+    expect(r.steps.ens.status).toBe('sent');
+    expect(r.steps.fund).toMatchObject({ status: 'sent', amount: '50000000' });
+    expect(send).toHaveBeenCalledTimes(3); // createVault, permit, transferFrom
+    expect(ensSend).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ chain: 'base', dryRun: false, venue: expect.any(String) }),
     );
   });
 });
