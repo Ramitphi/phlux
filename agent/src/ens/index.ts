@@ -160,7 +160,7 @@ export interface EnsDeps {
   logs?: LogReader;
 }
 
-function walletFromEnv(env: Env): EnsWriter {
+export function walletFromEnv(env: Env): EnsWriter {
   const pk = env.AGENT_PRIVATE_KEY?.trim();
   if (!pk) throw new EnsError('no_signer', 'AGENT_PRIVATE_KEY is not set');
   const [url] = rpcUrlsFor('ethereum', env);

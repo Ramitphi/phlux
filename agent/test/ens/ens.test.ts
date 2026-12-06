@@ -93,7 +93,7 @@ describe('registerAgent', () => {
       name: 'alice.phluxtrade.eth',
       to: RESOLVER,
       live: false,
-      calls: 2 + 8 + 2 + 1, // + reverse record on the parent
+      calls: 2 + 9 + 2 + 1, // 9 texts incl. phlux.manager (WP-54); + reverse record on the parent
     });
     const { functionName, args } = decodeFunctionData({ abi: RESOLVER_ABI, data: r.data });
     expect(functionName).toBe('multicall');

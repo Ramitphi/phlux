@@ -20,7 +20,8 @@ Any AI agent can use the same features over an **x402-paid API**; the web app is
 | Agent API | https://api.phlux.trade (A2A card at `/.well-known/agent.json`). Mirror: https://phlux-fcm3.vercel.app |
 | Vault factory | `0x29280D2DB68C4Ed9087C1f5DA64876c030A01199` on Base, Arbitrum and Robinhood Chain ([deployments](contracts/deployments/)) |
 | ENS parent | `phluxtrade.eth` (Ethereum mainnet, ENSv2 Permissioned Resolver) |
-| Hedera agent account | `0.0.10977024` (mainnet) |
+| Hedera agent account | [`0.0.10977024`](https://hashscan.io/mainnet/account/0.0.10977024) (mainnet) |
+| Hedera decision log (HCS) | [`0.0.10978123`](https://hashscan.io/mainnet/topic/0.0.10978123): every agent decision, on mainnet |
 
 ### Live results
 - **2026-12-04, quote:** a $50 GOOGL buy against a Chainlink reference of ≈ $285.01. Robinhood Chain (Uniswap) won at **$285.70** all-in per share, ahead of Base ($285.80), Hedera/SODAX ($287.21) and Ethereum ($293.67, where gas dominates at $50).

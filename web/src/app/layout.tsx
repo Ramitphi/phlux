@@ -13,7 +13,7 @@ const mono = Space_Mono({
 
 export const metadata: Metadata = {
   title: 'Phlux',
-  description: 'Your agent for tokenized stocks, across every chain.',
+  description: 'One Phlux agent trades your vault across every chain for the best price.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

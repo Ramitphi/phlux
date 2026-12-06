@@ -123,7 +123,7 @@ describe('buyStepRows', () => {
     );
     expect(rows.map((r) => [r.tone, r.title])).toEqual([
       ['ok', 'Vault ready'],
-      ['ok', 'Agent name p1234.phluxtrade.eth'],
+      ['ok', 'Vault name p1234.phluxtrade.eth'],
       ['ok', '$40 moved into your vault'],
       ['ok', 'Trade sent: $50'],
     ]);
@@ -156,7 +156,7 @@ describe('buyStepRows', () => {
       50,
     );
     expect(sim.map((r) => r.title)).toEqual([
-      'Agent name',
+      'Vault name',
       'Trade simulated (live trading is off)',
     ]);
     expect(sim[0]!.notes).toEqual(['Live ENS registration is off.']);

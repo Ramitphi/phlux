@@ -1,6 +1,7 @@
 // One-click buy (WP-43): the user signs once (a USDC permit, or an OwnerAuth when the vault already
 // holds the cash) and the server does the rest: create the vault (admin key), register the ENS name
-// (agent key, mainnet), pull the cash into the vault (agent key: permit + transferFrom), and trade
+// (agent key, mainnet), fund the vault (agent key submits the owner's EIP-3009 transfer to the vault,
+// or the legacy permit + transferFrom), and trade
 // (WP-17 executor). Every write has its own live gate; with the gates off each step returns its plan.
 // See README.md.
 import { encodeFunctionData, getAddress, type Address, type Hex } from 'viem';
@@ -46,9 +47,17 @@ import {
   verifyPermit,
   type Permit,
 } from './permit';
+import {
+  AuthorizationError,
+  EIP3009_ABI,
+  transferWithAuthorizationCalldata,
+  verifyAuthorization,
+  type Authorization,
+} from './eip3009';
 import { isLive } from '../live';
 
 export type { Permit } from './permit';
+export type { Authorization } from './eip3009';
 type Env = Record<string, string | undefined>;
 
 export const BUY_CHAINS = ['base', 'robinhood'] as const;
@@ -61,6 +70,8 @@ export interface BuyRequest {
   chain: BuyChainKey;
   handle?: string;
   permit?: Permit;
+  /** EIP-3009 transfer from the owner to their vault; preferred over `permit` when both are sent. */
+  authorization?: Authorization;
   auth?: OwnerAuth;
   /** Trade only; default = !EXECUTE_LIVE. The vault, ENS and fund steps follow their own env gates. */
   dryRun?: boolean;
@@ -122,9 +133,22 @@ export { defaultHandle } from '../ens';
 export const agentAddress = (deps: Pick<BuyDeps, 'env' | 'vault'>): Address | null =>
   readKey(deps.env.AGENT_PRIVATE_KEY).address ?? deps.vault.agent ?? null;
 
-/** The one signature: a permit (owner = its signer) or, without one, an OwnerAuth for `intent`. */
+/** The one signature: an EIP-3009 authorization or a permit (owner = its signer), else an OwnerAuth. */
 export async function authenticate(req: BuyRequest, deps: BuyDeps): Promise<Address> {
   const now = (deps.now ?? Date.now)();
+  if (req.authorization) {
+    try {
+      return await verifyAuthorization(req.authorization, { chain: req.chain });
+    } catch (e) {
+      if (e instanceof AuthorizationError)
+        throw new BuyError(
+          `authorization_${e.code}`,
+          e.message,
+          e.code === 'bad_signature' ? 401 : 400,
+        );
+      throw e;
+    }
+  }
   if (req.permit) {
     const agent = agentAddress(deps);
     if (!agent)
@@ -288,33 +312,45 @@ async function fundStep(
   const shortfall = need > have ? need - have : 0n;
   if (shortfall === 0n)
     return { status: 'skipped', amount: '0', message: 'vault already holds the cash' };
+  const a = req.authorization;
   const p = req.permit;
-  if (!p)
+  if (!a && !p)
     return {
       status: 'error',
       amount: String(shortfall),
-      message: `vault holds ${have} of ${need} cash units; sign a permit to fund it`,
+      message: `vault holds ${have} of ${need} cash units; sign a USDC transfer to fund it`,
     };
-  if (BigInt(p.value) < shortfall)
+  const agent = readKey(deps.env.AGENT_PRIVATE_KEY);
+  const off = !isLive('EXECUTE_LIVE', deps.env) || !agent.key || !vaultReady;
+  const offMsg = !vaultReady
+    ? 'vault not deployed yet: funding not sent'
+    : 'EXECUTE_LIVE is off (or no AGENT_PRIVATE_KEY): funding not sent';
+  if (a) {
+    // The signed transfer moves exactly `value` (checked ≥ shortfall) straight into the vault.
+    const tx = {
+      to: token,
+      data: transferWithAuthorizationCalldata(a),
+      call: 'transferWithAuthorization',
+    };
+    if (off) return { status: 'dry-run', amount: a.value, message: offMsg, plan: [tx] };
+    try {
+      const txHash = await deps.rpc.send(req.chain, agent.key!, tx);
+      return { status: 'sent', amount: a.value, txHash, txUrl: txUrl(req.chain, txHash) };
+    } catch (e) {
+      return { status: 'error', amount: a.value, message: `funding failed: ${msg(e)}` };
+    }
+  }
+  if (BigInt(p!.value) < shortfall)
     return {
       status: 'error',
       amount: String(shortfall),
-      message: `permit value ${p.value} < shortfall ${shortfall}`,
+      message: `permit value ${p!.value} < shortfall ${shortfall}`,
     };
   const plan = [
-    { to: token, data: permitCalldata(p), call: 'permit' },
+    { to: token, data: permitCalldata(p!), call: 'permit' },
     { to: token, data: transferFromCalldata(owner, vault, shortfall), call: 'transferFrom' },
   ];
-  const agent = readKey(deps.env.AGENT_PRIVATE_KEY);
-  if (!isLive('EXECUTE_LIVE', deps.env) || !agent.key || !vaultReady)
-    return {
-      status: 'dry-run',
-      amount: String(shortfall),
-      message: !vaultReady
-        ? 'vault not deployed yet: funding not sent'
-        : 'EXECUTE_LIVE is off (or no AGENT_PRIVATE_KEY): funding not sent',
-      plan,
-    };
+  if (off) return { status: 'dry-run', amount: String(shortfall), message: offMsg, plan };
   try {
     // A permit nonce is single-use: skip it when an earlier permit already left enough allowance.
     const allowance = await deps.rpc.read<bigint>(req.chain, {
@@ -323,8 +359,8 @@ async function fundStep(
       functionName: 'allowance',
       args: [owner, agent.address],
     });
-    if (allowance < shortfall) await deps.rpc.send(req.chain, agent.key, plan[0]!);
-    const txHash = await deps.rpc.send(req.chain, agent.key, plan[1]!);
+    if (allowance < shortfall) await deps.rpc.send(req.chain, agent.key!, plan[0]!);
+    const txHash = await deps.rpc.send(req.chain, agent.key!, plan[1]!);
     return { status: 'sent', amount: String(shortfall), txHash, txUrl: txUrl(req.chain, txHash) };
   } catch (e) {
     return { status: 'error', amount: String(shortfall), message: `funding failed: ${msg(e)}` };
@@ -365,11 +401,68 @@ function noTradeReason(p: PipelineResponse, row: RankedRow | undefined, chain: B
   return row ? null : `no live quote on ${chain}`;
 }
 
+/** ~0 native balance: below this the agent cannot submit transferWithAuthorization (≈ a few txs on an L2). */
+const MIN_AGENT_GAS_WEI = 10n ** 12n;
+
+/** EIP-3009 checks (all 400, nothing sent): recipient, validity window, nonce unused. */
+async function checkAuthorization(
+  a: Authorization,
+  vault: Address,
+  req: BuyRequest,
+  deps: BuyDeps,
+) {
+  const nowSec = BigInt(Math.floor((deps.now ?? Date.now)() / 1000));
+  if (getAddress(a.to) !== getAddress(vault))
+    throw new BuyError('wrong_recipient', `the transfer must go to your vault ${vault}`, 400);
+  if (BigInt(a.validBefore) <= nowSec + 60n || BigInt(a.validAfter) > nowSec)
+    throw new BuyError(
+      'authorization_expired',
+      'the transfer authorization is expired or not yet valid; sign again',
+      400,
+    );
+  let used: boolean;
+  try {
+    used = await deps.rpc.read<boolean>(req.chain, {
+      address: cashToken(req.chain).address,
+      abi: EIP3009_ABI,
+      functionName: 'authorizationState',
+      args: [a.from, a.nonce],
+    });
+  } catch (e) {
+    throw new BuyError(
+      'funds_unreadable',
+      `could not read the authorization state: ${msg(e)}`,
+      503,
+    );
+  }
+  if (used)
+    throw new BuyError(
+      'authorization_used',
+      'this transfer authorization was already used; sign again',
+      400,
+    );
+  // The agent pays the submit gas on req.chain: refuse before createVault/ENS when it has ~none.
+  const agent = readKey(deps.env.AGENT_PRIVATE_KEY);
+  if (isLive('EXECUTE_LIVE', deps.env) && agent.address) {
+    const gas = await deps.rpc.getBalance(req.chain, agent.address).catch(() => null);
+    if (gas !== null && gas < MIN_AGENT_GAS_WEI)
+      throw new BuyError(
+        'agent_no_gas',
+        `the Phlux agent has no gas on ${req.chain}; try again later. Nothing was moved.`,
+        503,
+      );
+  }
+}
+
 /**
- * Funds check before any admin/agent gas is spent. Permit: owner wallet + vault cash must cover the
- * notional and the permit must cover the shortfall. OwnerAuth (no permit): the vault must hold it.
+ * Funds check before any admin/agent gas is spent. Authorization: valid (see above), value ≥ shortfall
+ * and wallet ≥ value. Permit: wallet + vault must cover the notional and the permit the shortfall.
+ * OwnerAuth alone: the vault must hold it.
  */
 async function checkFunds(owner: Address, vault: Address, req: BuyRequest, deps: BuyDeps) {
+  const a = req.authorization;
+  if (a) await checkAuthorization(a, vault, req, deps);
+  const pays = !!(a ?? req.permit);
   const { address: token, decimals } = cashToken(req.chain);
   const need = BigInt(Math.round(req.notionalUsd * 10 ** decimals));
   const bal = (who: Address) =>
@@ -382,7 +475,7 @@ async function checkFunds(owner: Address, vault: Address, req: BuyRequest, deps:
   let inVault: bigint;
   let inWallet: bigint;
   try {
-    [inVault, inWallet] = await Promise.all([bal(vault), req.permit ? bal(owner) : 0n]);
+    [inVault, inWallet] = await Promise.all([bal(vault), pays ? bal(owner) : 0n]);
   } catch (e) {
     throw new BuyError('funds_unreadable', `could not read USDC balances: ${msg(e)}`, 503);
   }
@@ -390,12 +483,28 @@ async function checkFunds(owner: Address, vault: Address, req: BuyRequest, deps:
   if (inVault + inWallet < need)
     throw new BuyError(
       'insufficient_funds',
-      req.permit
+      pays
         ? `not enough USDC: wallet $${usd(inWallet)} + vault $${usd(inVault)} < $${usd(need)}. Nothing was moved.`
         : `vault holds $${usd(inVault)} of $${usd(need)}: sign a USDC permit to fund it. Nothing was moved.`,
       400,
     );
   const shortfall = need > inVault ? need - inVault : 0n;
+  if (a) {
+    const value = BigInt(a.value);
+    if (value < shortfall)
+      throw new BuyError(
+        'authorization_too_small',
+        `the transfer covers $${usd(value)}, the vault needs $${usd(shortfall)}. Nothing was moved.`,
+        400,
+      );
+    if (shortfall > 0n && inWallet < value)
+      throw new BuyError(
+        'insufficient_funds',
+        `not enough USDC: wallet $${usd(inWallet)} < transfer $${usd(value)}. Nothing was moved.`,
+        400,
+      );
+    return;
+  }
   if (req.permit && BigInt(req.permit.value) < shortfall)
     throw new BuyError(
       'permit_too_small',

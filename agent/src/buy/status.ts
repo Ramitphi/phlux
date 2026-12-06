@@ -18,10 +18,14 @@ export interface BuyStatus {
     factoryAdmin?: Address | null;
   };
   live: { vaults: boolean; ens: boolean; execute: boolean };
+  /** Accepted funding signatures, preferred first (WP-52). */
+  funding: readonly ['eip3009', 'permit'];
   balances: {
     adminBaseEth: string | null;
     agentBaseEth: string | null;
     agentEthereumEth: string | null;
+    /** Gas for EIP-3009 funding on Robinhood (WP-52). */
+    agentRobinhoodEth: string | null;
   };
 }
 
@@ -32,18 +36,20 @@ export async function buyStatus(
 ): Promise<BuyStatus> {
   const agent = readKey(env.AGENT_PRIVATE_KEY);
   const admin = readKey(env.FACTORY_ADMIN_PRIVATE_KEY);
-  const eth = (chain: 'base' | 'ethereum', a: Address | null) =>
+  const eth = (chain: 'base' | 'ethereum' | 'robinhood', a: Address | null) =>
     a ? rpc.getBalance(chain, a).then(formatEther, () => null) : Promise.resolve(null);
-  const [onchainAdmin, adminBaseEth, agentBaseEth, agentEthereumEth] = await Promise.all([
-    factory
-      ? rpc
-          .read<Address>('base', { address: factory, abi: ADMIN_ABI, functionName: 'admin' })
-          .then(getAddress, () => null)
-      : Promise.resolve(null),
-    eth('base', admin.address),
-    eth('base', agent.address),
-    eth('ethereum', agent.address),
-  ]);
+  const [onchainAdmin, adminBaseEth, agentBaseEth, agentEthereumEth, agentRobinhoodEth] =
+    await Promise.all([
+      factory
+        ? rpc
+            .read<Address>('base', { address: factory, abi: ADMIN_ABI, functionName: 'admin' })
+            .then(getAddress, () => null)
+        : Promise.resolve(null),
+      eth('base', admin.address),
+      eth('base', agent.address),
+      eth('ethereum', agent.address),
+      eth('robinhood', agent.address),
+    ]);
   return {
     agent: agent.address,
     ...(agent.configured && !agent.address ? { agentError: 'invalid_key' as const } : {}),
@@ -59,6 +65,7 @@ export async function buyStatus(
       ens: isLive('ENS_REGISTER_LIVE', env),
       execute: isLive('EXECUTE_LIVE', env),
     },
-    balances: { adminBaseEth, agentBaseEth, agentEthereumEth },
+    funding: ['eip3009', 'permit'] as const,
+    balances: { adminBaseEth, agentBaseEth, agentEthereumEth, agentRobinhoodEth },
   };
 }
