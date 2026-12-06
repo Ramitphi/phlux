@@ -5,7 +5,7 @@
 // (WP-17 executor). Every write has its own live gate; with the gates off each step returns its plan.
 // See README.md.
 import { encodeFunctionData, getAddress, type Address, type Hex } from 'viem';
-import { getChain, type ChainKey } from '@phlux/config';
+import { getChain, tokensFor, type ChainKey } from '@phlux/config';
 import {
   FACTORY_ABI,
   NonceStore,
@@ -55,6 +55,8 @@ import {
   type Authorization,
 } from './eip3009';
 import { isLive } from '../live';
+import type { VaultDecisionRecord } from '../hedera/hcs/schema';
+import type { BridgeResult } from '../scheduler';
 
 export type { Permit } from './permit';
 export type { Authorization } from './eip3009';
@@ -62,6 +64,9 @@ type Env = Record<string, string | undefined>;
 
 export const BUY_CHAINS = ['base', 'robinhood'] as const;
 export type BuyChainKey = (typeof BUY_CHAINS)[number];
+/** Chains the user can pay from (WP-63): every vault chain with an EIP-3009 cash token. */
+export const FUNDING_CHAINS = ['base', 'robinhood', 'arbitrum'] as const;
+export type FundingChainKey = (typeof FUNDING_CHAINS)[number];
 
 export interface BuyRequest {
   asset: string;
@@ -73,9 +78,17 @@ export interface BuyRequest {
   /** EIP-3009 transfer from the owner to their vault; preferred over `permit` when both are sent. */
   authorization?: Authorization;
   auth?: OwnerAuth;
+  /**
+   * Chain the user pays on (WP-63). Default = `chain`. When it differs, the EIP-3009 transfer funds the
+   * vault on `fundingChain`, the agent bridges the cash to the same vault on `chain` and buys there.
+   */
+  fundingChain?: FundingChainKey;
   /** Trade only; default = !EXECUTE_LIVE. The vault, ENS and fund steps follow their own env gates. */
   dryRun?: boolean;
 }
+
+/** The fields the funding steps read: `chain` is the chain the cash is paid on. */
+type FundReq = Omit<BuyRequest, 'chain'> & { chain: ChainKey };
 
 export type StepStatus = 'done' | 'sent' | 'skipped' | 'dry-run' | 'error';
 export interface Step {
@@ -90,9 +103,21 @@ export interface BuyResult {
   owner: Address;
   vault: Address;
   chain: BuyChainKey;
-  steps: { vault: Step; ens: Step; fund: Step; trade: ExecuteResult | Step };
+  steps: {
+    vault: Step;
+    ens: Step;
+    fund: Step;
+    trade: ExecuteResult | Step;
+    /** Cross-chain funding only: the vault on the funding chain, and the bridge to `chain`. */
+    fundingVault?: Step;
+    bridge?: Step;
+  };
   decision: PipelineResponse['decision'] | null;
   reasons: string[];
+  /** Cross-chain funding: the chain the cash came from. */
+  fundingChain?: FundingChainKey;
+  /** `bridging`: the cash is still on its way; the scheduler buys when it lands. */
+  status?: 'bridging';
 }
 
 export interface BuyDeps {
@@ -113,6 +138,19 @@ export interface BuyDeps {
   execute: ExecuteFn;
   baseUrl: string;
   now?: () => number;
+  /** Cross-chain funding: LI.FI bridge through `vault.bridgeCash` (scheduler/live `bridgeCash`). */
+  bridge?: (p: {
+    vault: Address;
+    from: ChainKey;
+    to: ChainKey;
+    amount: bigint;
+    live: boolean;
+  }) => Promise<BridgeResult>;
+  /** Publishes the scheduler `pending` record so the next fund-manager run buys when the cash lands. */
+  publishPending?: (rec: VaultDecisionRecord) => Promise<void>;
+  /** How long the buy waits for bridged cash before handing over to the scheduler (default 25 s). */
+  bridgeWaitMs?: number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export class BuyError extends Error {
@@ -138,7 +176,9 @@ export async function authenticate(req: BuyRequest, deps: BuyDeps): Promise<Addr
   const now = (deps.now ?? Date.now)();
   if (req.authorization) {
     try {
-      return await verifyAuthorization(req.authorization, { chain: req.chain });
+      return await verifyAuthorization(req.authorization, {
+        chain: req.fundingChain ?? req.chain,
+      });
     } catch (e) {
       if (e instanceof AuthorizationError)
         throw new BuyError(
@@ -181,7 +221,14 @@ export async function authenticate(req: BuyRequest, deps: BuyDeps): Promise<Addr
   throw new BuyError('unauthorized', 'send a USDC permit (or auth when the vault holds the cash)');
 }
 
-async function vaultStep(owner: Address, vault: Address, chain: ChainKey, deps: BuyDeps) {
+async function vaultStep(
+  owner: Address,
+  vault: Address,
+  chain: ChainKey,
+  deps: BuyDeps,
+  /** false for the second chain of a cross-chain buy: one vault per owner counts once. */
+  limited = true,
+) {
   const code = await deps.rpc.getCode(chain, vault).catch(() => undefined);
   if (code && code !== '0x') return { status: 'done', message: 'vault exists' } as Step;
   const agent = agentAddress(deps);
@@ -203,13 +250,13 @@ async function vaultStep(owner: Address, vault: Address, chain: ChainKey, deps: 
       plan,
     } as Step;
   const now = (deps.now ?? Date.now)();
-  if (deps.vaultLimiter.reserve(owner, now))
+  if (limited && deps.vaultLimiter.reserve(owner, now))
     return { status: 'skipped', message: 'daily vault limit reached, try tomorrow' } as Step;
   try {
     const txHash = await deps.rpc.send(chain, admin.key, plan);
     return { status: 'sent', txHash, txUrl: txUrl(chain, txHash) } as Step;
   } catch (e) {
-    deps.vaultLimiter.release(owner, now);
+    if (limited) deps.vaultLimiter.release(owner, now);
     return { status: 'error', message: `createVault failed: ${msg(e)}`, plan } as Step;
   }
 }
@@ -292,7 +339,7 @@ async function ensStep(owner: Address, vault: Address, wanted: string | undefine
 async function fundStep(
   owner: Address,
   vault: Address,
-  req: BuyRequest,
+  req: FundReq,
   vaultReady: boolean,
   deps: BuyDeps,
 ): Promise<Step> {
@@ -408,7 +455,7 @@ const MIN_AGENT_GAS_WEI = 10n ** 12n;
 async function checkAuthorization(
   a: Authorization,
   vault: Address,
-  req: BuyRequest,
+  req: FundReq,
   deps: BuyDeps,
 ) {
   const nowSec = BigInt(Math.floor((deps.now ?? Date.now)() / 1000));
@@ -459,7 +506,7 @@ async function checkAuthorization(
  * and wallet ≥ value. Permit: wallet + vault must cover the notional and the permit the shortfall.
  * OwnerAuth alone: the vault must hold it.
  */
-async function checkFunds(owner: Address, vault: Address, req: BuyRequest, deps: BuyDeps) {
+async function checkFunds(owner: Address, vault: Address, req: FundReq, deps: BuyDeps) {
   const a = req.authorization;
   if (a) await checkAuthorization(a, vault, req, deps);
   const pays = !!(a ?? req.permit);
@@ -558,18 +605,164 @@ export async function oneClickBuy(
     out.steps = { vault: s, ens: s, fund: s, trade: s };
     return out;
   }
+  const funding: ChainKey = req.fundingChain ?? req.chain;
+  const cross = funding !== req.chain;
+  const fundReq: FundReq = { ...req, chain: funding };
+  if (cross) await checkCrossChain(vault, funding, req, deps);
   // 2. Funds: throws 400 before createVault/ENS when the owner can't pay.
-  await checkFunds(owner, vault, req, deps);
+  await checkFunds(owner, vault, fundReq, deps);
 
   out.steps.vault = await vaultStep(owner, vault, req.chain, deps);
   if (out.steps.vault.status === 'error') return stop('vault', out.steps.vault);
   const vaultReady = ['done', 'sent'].includes(out.steps.vault.status);
+  let fundVaultReady = vaultReady;
+  if (cross) {
+    out.fundingChain = funding as FundingChainKey;
+    out.steps.fundingVault = await vaultStep(owner, vault, funding, deps, false);
+    if (out.steps.fundingVault.status === 'error')
+      return stop('funding vault', out.steps.fundingVault);
+    fundVaultReady = ['done', 'sent'].includes(out.steps.fundingVault.status);
+  }
 
   out.steps.ens = await ensStep(owner, vault, req.handle, deps);
 
-  out.steps.fund = await fundStep(owner, vault, req, vaultReady, deps);
+  out.steps.fund = await fundStep(owner, vault, fundReq, fundVaultReady, deps);
   if (out.steps.fund.status === 'error') return stop('fund', out.steps.fund);
 
-  out.steps.trade = await tradeStep(owner, vault, req, vaultReady, pipeline, row, deps);
+  if (!cross) {
+    out.steps.trade = await tradeStep(owner, vault, req, vaultReady, pipeline, row, deps);
+    return out;
+  }
+  return bridgeAndBuy(out, owner, vault, funding, req, vaultReady, pipeline, row, deps);
+}
+
+/** Cross-chain funding preconditions: an authorization, and no vault creation on Arbitrum. */
+async function checkCrossChain(vault: Address, funding: ChainKey, req: BuyRequest, deps: BuyDeps) {
+  if (!req.authorization)
+    throw new BuyError(
+      'cross_chain_needs_authorization',
+      'paying from another chain needs a signed USDC transfer (EIP-3009)',
+      400,
+    );
+  if (!deps.bridge)
+    throw new BuyError('bridge_unavailable', 'cross-chain funding is not configured', 503);
+  // Vault creation on Arbitrum isn't funded (admin gas): pay from Arbitrum only into an existing vault.
+  if (funding === 'arbitrum') {
+    const code = await deps.rpc.getCode(funding, vault).catch(() => undefined);
+    if (!code || code === '0x')
+      throw new BuyError(
+        'no_vault_on_funding_chain',
+        'your vault does not exist on Arbitrum yet; pay from Base or Robinhood Chain. Nothing was moved.',
+        400,
+      );
+  }
+}
+
+const usd2 = (n: number) => Math.floor(n * 100) / 100;
+
+/** Bridge the funded cash to `req.chain`, wait briefly for it, then buy (or hand over to the scheduler). */
+async function bridgeAndBuy(
+  out: BuyResult,
+  owner: Address,
+  vault: Address,
+  funding: ChainKey,
+  req: BuyRequest,
+  vaultReady: boolean,
+  pipeline: PipelineResponse,
+  row: RankedRow,
+  deps: BuyDeps,
+): Promise<BuyResult> {
+  const to = getChain(req.chain);
+  const fromCash = cashToken(funding);
+  const amount = BigInt(Math.round(req.notionalUsd * 10 ** fromCash.decimals));
+  const funded = ['sent', 'skipped'].includes(out.steps.fund.status);
+  const live = isLive('EXECUTE_LIVE', deps.env) && funded && vaultReady;
+  const br = await deps.bridge!({ vault, from: funding, to: req.chain, amount, live });
+  out.steps.bridge = {
+    status: br.status === 'sent' ? 'sent' : br.status === 'dry_run' ? 'dry-run' : 'error',
+    from: funding,
+    to: req.chain,
+    amount: amount.toString(),
+    message:
+      br.status === 'failed'
+        ? `bridge failed: ${br.error ?? 'unknown'}; your cash stays in your vault on ${getChain(funding).name}`
+        : `bridge $${req.notionalUsd} ${getChain(funding).name} → ${to.name} (LI.FI)`,
+    ...(br.txHash ? { txHash: br.txHash, txUrl: txUrl(funding, br.txHash) } : {}),
+  };
+  if (br.status === 'failed') return failed(out, 'bridge', out.steps.bridge);
+  if (br.status !== 'sent') {
+    out.steps.trade = { status: 'skipped', message: 'bridge not sent (plan only)' };
+    return out;
+  }
+  // Wait for the cash on the buy chain (Across usually lands in seconds).
+  const toCash = cashToken(req.chain);
+  const expectUsd = usd2(req.notionalUsd * 0.99);
+  const wait = deps.bridgeWaitMs ?? 25_000;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  let arrivedUsd = 0;
+  for (let waited = 0; ; waited += 3_000) {
+    const have = await deps.rpc
+      .read<bigint>(req.chain, {
+        address: toCash.address,
+        abi: PERMIT_ABI,
+        functionName: 'balanceOf',
+        args: [vault],
+      })
+      .catch(() => 0n);
+    arrivedUsd = Number(have) / 10 ** toCash.decimals;
+    if (arrivedUsd >= expectUsd * 0.95 || waited >= wait) break;
+    await sleep(3_000);
+  }
+  if (arrivedUsd >= expectUsd * 0.95) {
+    const notionalUsd = usd2(Math.min(req.notionalUsd, arrivedUsd));
+    out.steps.trade = await tradeStep(
+      owner,
+      vault,
+      { ...req, notionalUsd },
+      vaultReady,
+      pipeline,
+      row,
+      deps,
+    );
+    return out;
+  }
+  // Not there yet: the next scheduler run (every 15 min) buys once ≥ 95% has landed.
+  const token = tokensFor(pipeline.asset, req.chain).find(
+    (t) => t.symbol === row.token && t.issuer === row.issuer,
+  );
+  const message = `$${req.notionalUsd} is on its way to your vault on ${to.name}; the agent buys as soon as it lands`;
+  const now = new Date((deps.now ?? Date.now)());
+  const rec: VaultDecisionRecord = {
+    v: 1,
+    agent: deps.pipeline.agentName ?? 'phluxtrade.eth',
+    ts: now.toISOString(),
+    intent: `buy $${req.notionalUsd} ${pipeline.asset} (bridging ${funding} → ${req.chain})`,
+    reference: { src: 'none', px: 0, marketOpen: null },
+    quotes: [],
+    decision: 'execute',
+    chain: req.chain,
+    reasoning: `pending: ${message}`,
+    txHashes: br.txHash ? [br.txHash] : [],
+    vault,
+    owner,
+    scheduler: {
+      action: 'pending',
+      live: true,
+      asset: pipeline.asset,
+      chain: req.chain,
+      ...(token ? { token: token.address as Address } : {}),
+      cashUsd: expectUsd,
+      ref: `${vault.slice(0, 10)}-${pipeline.asset}-${now.getTime()}`,
+    },
+  };
+  await deps.publishPending?.(rec).catch(() => undefined);
+  out.status = 'bridging';
+  out.steps.trade = { status: 'skipped', message };
   return out;
 }
+
+const failed = (out: BuyResult, step: string, s: Step) => {
+  out.reasons = [`stopped at ${step}: ${s.message ?? s.status}`, ...out.reasons];
+  out.steps.trade = { status: 'skipped', message: 'not reached' };
+  return out;
+};
