@@ -452,12 +452,7 @@ function noTradeReason(p: PipelineResponse, row: RankedRow | undefined, chain: B
 const MIN_AGENT_GAS_WEI = 10n ** 12n;
 
 /** EIP-3009 checks (all 400, nothing sent): recipient, validity window, nonce unused. */
-async function checkAuthorization(
-  a: Authorization,
-  vault: Address,
-  req: FundReq,
-  deps: BuyDeps,
-) {
+async function checkAuthorization(a: Authorization, vault: Address, req: FundReq, deps: BuyDeps) {
   const nowSec = BigInt(Math.floor((deps.now ?? Date.now)() / 1000));
   if (getAddress(a.to) !== getAddress(vault))
     throw new BuyError('wrong_recipient', `the transfer must go to your vault ${vault}`, 400);

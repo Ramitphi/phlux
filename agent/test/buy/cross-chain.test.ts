@@ -6,7 +6,16 @@ import { oneClickBuy, type BuyDeps, type BuyRequest } from '../../src/buy';
 import type { BuyChain } from '../../src/buy/chain';
 import type { VaultDecisionRecord } from '../../src/hedera/hcs/schema';
 import { pipelineDeps } from '../accounts/helpers';
-import { ADMIN_KEY, NOW, VAULT, buyDeps, hash, mockRpc, signAuthorization, signPermit } from './helpers';
+import {
+  ADMIN_KEY,
+  NOW,
+  VAULT,
+  buyDeps,
+  hash,
+  mockRpc,
+  signAuthorization,
+  signPermit,
+} from './helpers';
 
 const allLive = {
   VAULTS_LIVE: 'true',
@@ -116,7 +125,13 @@ describe('cross-chain funding (WP-63)', () => {
       owner: a.from,
       chain: 'robinhood',
       txHashes: [hash(77)],
-      scheduler: { action: 'pending', live: true, asset: 'GOOGL', chain: 'robinhood', cashUsd: 49.5 },
+      scheduler: {
+        action: 'pending',
+        live: true,
+        asset: 'GOOGL',
+        chain: 'robinhood',
+        cashUsd: 49.5,
+      },
     });
     expect(tokensFor('GOOGL', 'robinhood').map((t) => t.address)).toContain(rec.scheduler!.token);
     expect(googl).toBeTruthy();
@@ -138,7 +153,11 @@ describe('cross-chain funding (WP-63)', () => {
     const { deps, bridge, execute } = setup(true, {
       pipeline: pipelineDeps(),
     });
-    const r = await oneClickBuy(a.from, req({ authorization: a, chain: 'base', fundingChain: undefined }), deps);
+    const r = await oneClickBuy(
+      a.from,
+      req({ authorization: a, chain: 'base', fundingChain: undefined }),
+      deps,
+    );
     expect(bridge).not.toHaveBeenCalled();
     expect(r.steps.bridge).toBeUndefined();
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ chain: 'base' }));
@@ -151,14 +170,49 @@ describe('cross-chain funding (WP-63)', () => {
       code: 'cross_chain_needs_authorization',
       status: 400,
     });
-    const arb = await signAuthorization(undefined, {}, {
-      name: 'USD Coin',
-      version: '2',
-      chainId: 42161,
-      verifyingContract: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
-    });
+    const arb = await signAuthorization(
+      undefined,
+      {},
+      {
+        name: 'USD Coin',
+        version: '2',
+        chainId: 42161,
+        verifyingContract: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
+      },
+    );
     await expect(
       oneClickBuy(arb.from, req({ authorization: arb, fundingChain: 'arbitrum' }), deps),
     ).rejects.toMatchObject({ code: 'no_vault_on_funding_chain', status: 400 });
+  });
+});
+
+describe('POST /v1/buy fundingChain', () => {
+  it('accepts base/robinhood/arbitrum and rejects other chains', async () => {
+    const { createBuyApp } = await import('../../src/api/buy');
+    const { deps } = setup(true);
+    const app = createBuyApp({ deps: () => deps });
+    const post = (body: unknown) =>
+      app.request('/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const bad = await post({
+      asset: 'GOOGL',
+      notionalUsd: 5,
+      chain: 'robinhood',
+      fundingChain: 'ethereum',
+    });
+    expect(bad.status).toBe(400);
+    const a = await signAuthorization(undefined, { value: 5_000_000n });
+    const ok = await post({
+      asset: 'GOOGL',
+      notionalUsd: 5,
+      chain: 'robinhood',
+      fundingChain: 'base',
+      authorization: a,
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ fundingChain: 'base', chain: 'robinhood' });
   });
 });
