@@ -1,4 +1,5 @@
-import { decodeFunctionData, type Address } from 'viem';
+import { decodeFunctionData, toHex, type Address } from 'viem';
+import { packetToBytes } from 'viem/ens';
 import { describe, expect, it, vi } from 'vitest';
 import {
   EVM_CHAINS,
@@ -92,7 +93,7 @@ describe('registerAgent', () => {
       name: 'alice.phluxtrade.eth',
       to: RESOLVER,
       live: false,
-      calls: 2 + 8 + 2,
+      calls: 2 + 8 + 2 + 1, // + reverse record on the parent
     });
     const { functionName, args } = decodeFunctionData({ abi: RESOLVER_ABI, data: r.data });
     expect(functionName).toBe('multicall');
@@ -103,6 +104,12 @@ describe('registerAgent', () => {
     expect(first).toMatchObject({
       functionName: 'setAddress',
       args: [expect.any(String), 60n, VAULT.toLowerCase()],
+    });
+    const calls = (args as [`0x${string}`[]])[0];
+    const last = decodeFunctionData({ abi: RESOLVER_ABI, data: calls[calls.length - 1]! });
+    expect(last).toEqual({
+      functionName: 'setText',
+      args: [toHex(packetToBytes('phluxtrade.eth')), `phlux.agent.${OWNER.toLowerCase()}`, 'alice'],
     });
     expect(wallet.sendTransaction).not.toHaveBeenCalled();
   });

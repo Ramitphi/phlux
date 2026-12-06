@@ -20,6 +20,7 @@ import {
   TEXT_KEYS,
   agentName,
   buildRecords,
+  defaultHandle,
   ensParent,
   findNameByOwner,
   mainnetClient,
@@ -110,7 +111,7 @@ export class BuyError extends Error {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const txUrl = (chain: ChainKey, hash: Hex) => `${getChain(chain).explorerUrl}/tx/${hash}`;
-export const defaultHandle = (owner: Address) => `p${owner.slice(2, 10).toLowerCase()}`;
+export { defaultHandle } from '../ens';
 
 /** The agent address: the AGENT_PRIVATE_KEY signer (it sends permit/transferFrom), else PHLUX_AGENT_ADDRESS. */
 export const agentAddress = (deps: Pick<BuyDeps, 'env' | 'vault'>): Address | null =>

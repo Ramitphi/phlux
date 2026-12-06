@@ -23,6 +23,8 @@ import {
   TEXT_KEYS,
   agentName,
   coinTypeFor,
+  defaultHandle,
+  reverseKey,
   toEnsName,
   type AgentRecords,
   type EvmChainKey,
@@ -193,6 +195,18 @@ export async function registerAgent(
     ...input.records,
     texts: { ...input.records.texts, [TEXT_KEYS.owner]: input.owner },
   });
+  // Log-free reverse lookup: phlux.agent.<owner> = <label> on the parent, in the same multicall.
+  calls.push(
+    encodeFunctionData({
+      abi: RESOLVER_ABI,
+      functionName: 'setText',
+      args: [
+        toHex(packetToBytes(parent)),
+        reverseKey(input.owner),
+        name.slice(0, name.indexOf('.')),
+      ],
+    }),
+  );
   const data = encodeFunctionData({ abi: RESOLVER_ABI, functionName: 'multicall', args: [calls] });
   const result: RegisterResult = {
     name,
@@ -231,26 +245,46 @@ export async function registerAgent(
 export const rememberName = (owner: Address, name: string) => ownerNames.set(owner, name);
 
 /**
- * The Phlux agent name owned by `owner`, from resolver logs (survives restarts), confirmed live
- * (`phlux.owner` must still equal `owner`). Cached in memory: hits 10 min, misses 1 min.
- * With a custom `client` and no `logs`, no logs are scanned (tests stay offline).
+ * The Phlux agent name owned by `owner`, without depending on old logs:
+ *   (a) text `phlux.agent.<owner>` on the parent → `<handle>.<parent>`;
+ *   (b) the default handle `p<8hex>`;
+ *   (c) the resolver-log scan (best effort; only with a log reader: the default mainnet one when no
+ *       custom `client` is injected).
+ * Every candidate must still have phlux.owner == owner. Cached in memory: hits 10 min, misses 1 min.
  */
 export async function findNameByOwner(owner: Address, deps: EnsDeps = {}): Promise<string | null> {
   const cached = ownerNames.get(owner);
   if (cached !== undefined) return cached;
   const env = deps.env ?? process.env;
-  const logs = deps.logs ?? (deps.client ? null : mainnetLogReader(env));
-  if (!logs) return null;
+  const parent = ensParent(env);
   const client = deps.client ?? mainnetClient(env);
-  const resolver =
-    (env.ENS_RESOLVER?.trim() as Address | undefined) ||
-    (await client.getEnsResolver({ name: ensParent(env) }));
-  const name = await scanNameByOwner(owner, {
-    logs,
-    resolver,
-    env,
-    ownerOf: (n) => client.getEnsText({ name: n, key: TEXT_KEYS.owner }),
-  });
+  const want = owner.toLowerCase();
+  const ownedBy = async (handle: string | null | undefined): Promise<string | null> => {
+    if (!handle) return null;
+    let name: string;
+    try {
+      name = agentName(handle, parent);
+    } catch {
+      return null;
+    }
+    const live = await client.getEnsText({ name, key: TEXT_KEYS.owner });
+    return live?.toLowerCase() === want ? name : null;
+  };
+  let name =
+    (await ownedBy(await client.getEnsText({ name: parent, key: reverseKey(owner) }))) ??
+    (await ownedBy(defaultHandle(owner)));
+  const logs = deps.logs ?? (deps.client ? null : mainnetLogReader(env));
+  if (!name && logs) {
+    const resolver =
+      (env.ENS_RESOLVER?.trim() as Address | undefined) ||
+      (await client.getEnsResolver({ name: parent }));
+    name = await scanNameByOwner(owner, {
+      logs,
+      resolver,
+      env,
+      ownerOf: (n) => client.getEnsText({ name: n, key: TEXT_KEYS.owner }),
+    }).catch(() => null);
+  }
   ownerNames.set(owner, name);
   return name;
 }
