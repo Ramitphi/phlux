@@ -40,9 +40,15 @@ export function WalletButton() {
       </button>
     );
   }
+  // wagmi's EIP-6963 discovery adds each installed wallet (e.g. MetaMask) next to the generic
+  // injected() connector, so show one "Connect wallet" button: prefer a discovered wallet, else generic.
+  const injectedConns = connectors.filter((c) => c.type === 'injected');
+  const primaryInjected = injectedConns.find((c) => c.id !== 'injected') ?? injectedConns[0];
+  const shown = connectors.filter((c) => c.type !== 'injected' || c === primaryInjected);
+
   return (
     <div className="flex gap-2">
-      {connectors.map((c) => (
+      {shown.map((c) => (
         <button
           key={c.uid}
           disabled={isPending}
