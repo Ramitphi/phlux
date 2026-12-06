@@ -28,6 +28,9 @@ Any AI agent can use the same features over an **x402-paid API**; the web app is
 ### Live results
 - **2026-12-04, quote:** a $50 GOOGL buy against a Chainlink reference of ≈ $285.01. Robinhood Chain (Uniswap) won at **$285.70** all-in per share, ahead of Base ($285.80), Hedera/SODAX ($287.21) and Ethereum ($293.67, where gas dominates at $50).
 - **2026-12-05, one-click buy on mainnet:** one wallet signature created vault `0x2382…7F77` on Base, registered `p02f9be9d.phluxtrade.eth`, funded the vault and bought **0.0177 GOOGLc** through Uniswap.
+- **2026-12-06, ENS manager profile:** the agent wrote its records (agent-context, endpoints, Hedera account, HCS topic) to `phluxtrade.eth` ([Etherscan](https://etherscan.io/tx/0xf4f16e72f2a1db2573c0559591ce87bf77eb2ce2c7aa1ea6f0e71427b608c4a5)).
+- **2026-12-06, Hedera DeFi action:** the agent ranked all venues, then associated its account `0.0.10977024` with SODAX GOOGL ([HashScan](https://hashscan.io/mainnet/transaction/0.0.10977024-1796563034-010430410)) and bought **0.0104 GOOGL on Hedera via SODAX** with 59.5 of its own HBAR ([HashScan](https://hashscan.io/mainnet/transaction/0.0.995584-1796563050-606342142)).
+- **2026-12-06, fund-manager run:** the 15-minute loop checked the vault, found moving GOOGL from Base to Robinhood would net −$0.04 (−87 bps) after costs, and logged **hold** to HCS ([topic](https://hashscan.io/mainnet/topic/0.0.10978123)).
 
 ## How the agent decides
 For an order of `S` USD, on each venue `c` (full model: [ARCHITECTURE §3](docs/ARCHITECTURE.md#3-decision-model)):
