@@ -38,13 +38,39 @@ const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'expected a 0x address')
  */
 export const decisionVaultFields = { owner: address.optional(), vault: address.optional() };
 
+/**
+ * Optional wire-only scheduler context (WP-56): the fund manager's per-vault action and its numbers.
+ * `ref` links a cross-chain relocation's pending / done / expired records. Old messages still parse.
+ */
+export const schedulerFieldsSchema = z.object({
+  action: z.enum(['hold', 'relocate', 'rebalance', 'pending', 'done', 'expired']),
+  live: z.boolean(),
+  asset: z.string().optional(),
+  chain: chain.optional(),
+  token: address.optional(),
+  cashUsd: z.number().optional(),
+  ref: z.string().optional(),
+  grossUsd: z.number().optional(),
+  costUsd: z.number().optional(),
+  netUsd: z.number().optional(),
+  netBps: z.number().optional(),
+  minBps: z.number().optional(),
+  minUsd: z.number().optional(),
+});
+export type SchedulerFields = z.infer<typeof schedulerFieldsSchema>;
+
 export const decisionMessageSchema = decisionRecordSchema.extend({
   kind: z.literal('decision'),
   ...decisionVaultFields,
+  scheduler: schedulerFieldsSchema.optional(),
 });
 
 /** A DecisionRecord plus the optional owner/vault it was made for. */
-export type VaultDecisionRecord = DecisionRecord & { owner?: `0x${string}`; vault?: `0x${string}` };
+export type VaultDecisionRecord = DecisionRecord & {
+  owner?: `0x${string}`;
+  vault?: `0x${string}`;
+  scheduler?: SchedulerFields;
+};
 
 export const ledgerEntrySchema = z.object({
   v: z.literal(1),
