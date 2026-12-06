@@ -125,14 +125,18 @@ export interface BuyResponse {
   owner: Address;
   vault: Address | null;
   chain: ChainKey;
-  steps: Partial<Record<'vault' | 'ens' | 'fund' | 'trade', BuyStep>>;
+  steps: Partial<Record<'vault' | 'ens' | 'fund' | 'trade' | 'bridge' | 'fundingVault', BuyStep>>;
   decision?: string;
   reasons?: string[];
+  /** Cross-chain funding (WP-63): the chain the cash was paid on. */
+  fundingChain?: ChainKey;
+  /** `bridging`: the cash is on its way; the agent buys when it lands. */
+  status?: 'bridging';
 }
 
 export type RowTone = 'ok' | 'neutral' | 'bad';
 export interface StepRow {
-  key: 'vault' | 'ens' | 'fund' | 'trade';
+  key: 'vault' | 'ens' | 'fund' | 'bridge' | 'trade';
   tone: RowTone;
   title: string;
   notes: string[];
@@ -206,7 +210,32 @@ export function buyStepRows(res: BuyResponse, notionalUsd: number, shortUsd?: nu
       ...(href ? { link: { href, label: 'tx' } } : {}),
     });
   }
+  const b = res.steps.bridge;
+  if (b) {
+    const from = getChain(res.fundingChain ?? BUY_CHAIN).name;
+    const ok = toneOf(b.status) === 'ok';
+    rows.push({
+      key: 'bridge',
+      tone: toneOf(b.status),
+      title: ok
+        ? `Bridged ${usd(notionalUsd)} from ${from} to ${chain.name}`
+        : b.status === 'error'
+          ? `Could not bridge from ${from}`
+          : `Bridge ${from} → ${chain.name}`,
+      notes: ok ? [] : note(b, 'Not bridged: dry run.'),
+      ...(b.txUrl ? { link: { href: b.txUrl, label: 'bridge tx' } } : {}),
+    });
+  }
   const t = res.steps.trade;
+  if (t && res.status === 'bridging') {
+    rows.push({
+      key: 'trade',
+      tone: 'neutral',
+      title: `Buying on ${chain.name} as soon as your cash lands`,
+      notes: t.message ? [t.message] : [],
+    });
+    return rows;
+  }
   if (t) {
     const blocked = !!res.decision && res.decision !== 'execute' && t.status !== 'sent';
     const href = tx(t);

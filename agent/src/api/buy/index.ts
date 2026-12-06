@@ -1,5 +1,6 @@
 // One-click buy (WP-43):
-//   POST /v1/buy         {asset, side:'buy', notionalUsd, chain?, handle?, authorization?, permit?, auth?, dryRun?}
+//   POST /v1/buy         {asset, side:'buy', notionalUsd, chain?, fundingChain?, handle?, authorization?, permit?, auth?, dryRun?}
+//                        fundingChain ≠ chain: pay on fundingChain, the agent bridges (LI.FI) and buys on chain (WP-63)
 //                        → vault (admin key) → ENS (agent key) → fund (EIP-3009 transfer to the vault,
 //                          or permit + transferFrom) → trade
 //   GET  /v1/buy/status  keys/gates/balances, no secrets
@@ -19,6 +20,7 @@ import { RegistrationLimiter, maxPerDay } from '../../ens/limits';
 import { defaultDeps } from '../../pipeline/defaults';
 import {
   BUY_CHAINS,
+  FUNDING_CHAINS,
   BuyError,
   authenticate,
   oneClickBuy,
@@ -31,6 +33,7 @@ import { normalizedEnv } from '../../buy/keys';
 import { buyStatus } from '../../buy/status';
 import { tradeExecutor } from '../accounts/execute';
 import { baseUrlFor } from '../agents';
+import { bridgeCash, liveSchedulerDeps } from '../../scheduler/live';
 import { paid, type PaidConfig } from '../../payments/middleware';
 
 const hex32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
@@ -52,6 +55,7 @@ export const buyBody = z.object({
   side: z.literal('buy').default('buy'),
   notionalUsd: z.number().positive().max(1_000_000),
   chain: z.enum(BUY_CHAINS).default('base'),
+  fundingChain: z.enum(FUNDING_CHAINS).optional(),
   handle: z
     .string()
     .trim()
@@ -141,6 +145,8 @@ export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
       pipeline: defaultDeps(),
       execute: tradeExecutor((req) => executeTrade(req, { env: e })),
       baseUrl,
+      bridge: (p) => bridgeCash(p, e),
+      publishPending: (rec) => liveSchedulerDeps(e).publish(rec),
     };
   };
   const app = new Hono();

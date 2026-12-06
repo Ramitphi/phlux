@@ -4,6 +4,8 @@
 // (or the winning vault chain) is short of cash the wallet signs an EIP-3009 transfer of the shortfall FROM the owner TO their own
 // vault (no spender, no allowance); otherwise an OwnerAuth `intent`. Then POST /v1/buy: the agent
 // creates the vault, names it, submits the signed transfer and trades.
+// WP-63: when the wallet lacks the winning chain's cash, it pays from another vault chain where it has
+// enough (fundingChain); the agent bridges to the winning chain's vault and buys there.
 // The user's wallet only signs; this component never holds a key or broadcasts.
 import Link from 'next/link';
 import { useState } from 'react';
@@ -24,8 +26,10 @@ import {
   buyApi,
   PAY_CHAINS,
   cashUnits,
+  crossChainNote,
   fundingValue,
   ownerAuthMessage,
+  pickFundingChain,
   randomNonce,
   shortAddr,
   supports3009,
@@ -109,37 +113,55 @@ export function BuyPanel(p: {
         if (!acct.vault) throw new Error('The agent did not return your vault address.');
         const vault = getAddress(acct.vault);
         const have = await cashOf(chain, owner);
+        // Pay on the winning chain when the wallet can; otherwise from another vault chain (bridged).
+        let funding: ChainKey = chain;
         if (have < short) {
-          const others = (p.ranked ?? PAY_CHAINS).filter((k) => k !== chain && supports3009(k));
+          const order = [...(p.ranked ?? []), ...PAY_CHAINS];
+          const others = [...new Set(order)].filter((k) => k !== chain && supports3009(k));
           const bal = await Promise.all(others.map((k) => cashOf(k, owner).catch(() => 0n)));
-          throw new Error(
-            walletShortMessage({
-              chain,
-              have,
-              need: short,
-              walletBalances: Object.fromEntries(others.map((k, i) => [k, bal[i]])),
-              candidates: others,
-            }),
-          );
+          const walletBalances = Object.fromEntries(others.map((k, i) => [k, bal[i]]));
+          const alt = pickFundingChain({
+            chain,
+            notionalUsd: p.notionalUsd,
+            walletBalances,
+            candidates: others,
+          });
+          if (!alt)
+            throw new Error(
+              walletShortMessage({ chain, have, need: short, walletBalances, candidates: [] }),
+            );
+          funding = alt;
         }
+        const fcfg = getChain(funding);
+        const cross = funding !== chain;
+        // Cross-chain: fund the full notional on the funding chain; the agent bridges all of it.
+        const value = cross
+          ? fundingValue(
+              cashUnits(p.notionalUsd, fcfg.cash!.decimals),
+              await cashOf(funding, vault).catch(() => 0n),
+            )
+          : short;
         const td = transferAuthTypedData({
-          chain,
+          chain: funding,
           from: owner,
           to: vault,
-          value: short,
+          value,
           nowMs: Date.now(),
           nonce: authNonce(),
         });
         // Wallets refuse typed data whose domain chainId differs from the active chain.
-        if (walletChain !== cfg.chainId) await switchChainAsync({ chainId: cfg.chainId! });
+        if (walletChain !== fcfg.chainId) await switchChainAsync({ chainId: fcfg.chainId! });
         setNote(
-          `Sign to move $${usdFmt(shortUsd)} ${cfg.cash!.symbol} into your Phlux vault ${shortAddr(vault)} on ${cfg.name}, a contract only you control. No spending permission is granted; the agent just delivers your signed transfer.`,
+          cross
+            ? crossChainNote({ notionalUsd: p.notionalUsd, from: funding, to: chain, vault })
+            : `Sign to move $${usdFmt(shortUsd)} ${cfg.cash!.symbol} into your Phlux vault ${shortAddr(vault)} on ${cfg.name}, a contract only you control. No spending permission is granted; the agent just delivers your signed transfer.`,
         );
         setBusy('Sign once in your wallet…');
         const signature = await signTypedDataAsync(td);
         body = {
           ...buildBuyBody({ ...p, handle }),
           chain,
+          ...(cross ? { fundingChain: funding } : {}),
           authorization: authorizationPayload(td, signature),
         };
       } else {
@@ -153,7 +175,11 @@ export function BuyPanel(p: {
         const auth = { owner, message, signature: await signMessageAsync({ message }) };
         body = { ...buildBuyBody({ ...p, handle, auth }), chain };
       }
-      setBusy('The agent is setting up and buying…');
+      setBusy(
+        'fundingChain' in body && body.fundingChain
+          ? 'The agent is bridging your cash and buying…'
+          : 'The agent is setting up and buying…',
+      );
       setNote(null);
       const res = await buyApi.buy(body);
       const ensOk = res.steps.ens?.status === 'done' || res.steps.ens?.status === 'sent';
@@ -165,7 +191,9 @@ export function BuyPanel(p: {
             : r.key === 'fund' && r.tone === 'ok'
               ? {
                   ...r,
-                  title: `Moved $${usdFmt(shortUsd || p.notionalUsd)} ${cfg.cash!.symbol} to your vault`,
+                  title: res.fundingChain
+                    ? `Moved $${usdFmt(p.notionalUsd)} ${getChain(res.fundingChain).cash!.symbol} to your vault on ${getChain(res.fundingChain).name}`
+                    : `Moved $${usdFmt(shortUsd || p.notionalUsd)} ${cfg.cash!.symbol} to your vault`,
                 }
               : r,
         ),
@@ -183,7 +211,9 @@ export function BuyPanel(p: {
       <ProfileHandleField h={h} disabled={!!busy} />
       <p className="text-sm text-muted">
         Best quote: {p.venue} · {getChain(p.winner).name}. One signature: the agent sets up your
-        vault on {cfg.name}, moves in any missing {cfg.cash!.symbol}, and buys.
+        vault on {cfg.name}, moves in any missing {cfg.cash!.symbol}, and buys. No{' '}
+        {cfg.cash!.symbol}? Pay with the cash you hold on another vault chain and the agent bridges
+        it.
       </p>
       {note && (
         <p role="status" className="border border-line p-3 text-sm">
