@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { NonceStore } from '../../src/accounts';
-import type { BuyDeps, Permit } from '../../src/buy';
+import type { Authorization, BuyDeps, Permit } from '../../src/buy';
 import type { BuyChain } from '../../src/buy/chain';
 import { RegistrationLimiter } from '../../src/ens/limits';
 import { NOW, VAULT, FACTORY, pipelineDeps } from '../accounts/helpers';
@@ -53,12 +53,60 @@ export async function signPermit(
   };
 }
 
+export async function signAuthorization(
+  key: Hex = generatePrivateKey(),
+  over: Partial<{
+    to: Address;
+    value: bigint;
+    validAfter: bigint;
+    validBefore: bigint;
+    nonce: Hex;
+  }> = {},
+): Promise<Authorization> {
+  const acct = privateKeyToAccount(key);
+  const msg = {
+    from: acct.address,
+    to: over.to ?? VAULT,
+    value: over.value ?? 50_000_000n,
+    validAfter: over.validAfter ?? 0n,
+    validBefore: over.validBefore ?? BigInt(Math.floor(NOW / 1000) + 3600),
+    nonce: over.nonce ?? hash(7),
+  };
+  const signature = await acct.signTypedData({
+    domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: USDC },
+    types: {
+      TransferWithAuthorization: [
+        { name: 'from', type: 'address' },
+        { name: 'to', type: 'address' },
+        { name: 'value', type: 'uint256' },
+        { name: 'validAfter', type: 'uint256' },
+        { name: 'validBefore', type: 'uint256' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'TransferWithAuthorization',
+    message: msg,
+  });
+  return {
+    token: USDC,
+    from: msg.from,
+    to: msg.to,
+    value: String(msg.value),
+    validAfter: String(msg.validAfter),
+    validBefore: String(msg.validBefore),
+    nonce: msg.nonce,
+    signature,
+  };
+}
+
 export interface RpcState {
   deployed: boolean;
   cash: bigint;
   /** The owner's wallet USDC (any non-vault address). Default 1000 USDC. */
   ownerCash: bigint;
   allowance: bigint;
+  /** EIP-3009 authorizationState(from, nonce). */
+  authUsed?: boolean;
   sendFails?: string;
 }
 
@@ -83,6 +131,8 @@ export function mockRpc(state: Partial<RpcState> = {}) {
           return call.args?.[0] === VAULT ? s.cash : s.ownerCash;
         case 'allowance':
           return s.allowance;
+        case 'authorizationState':
+          return !!s.authUsed;
         case 'admin':
           return ADMIN;
       }
