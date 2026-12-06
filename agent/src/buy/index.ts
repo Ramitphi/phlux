@@ -148,7 +148,7 @@ export interface BuyDeps {
   }) => Promise<BridgeResult>;
   /** Publishes the scheduler `pending` record so the next fund-manager run buys when the cash lands. */
   publishPending?: (rec: VaultDecisionRecord) => Promise<void>;
-  /** How long the buy waits for bridged cash before handing over to the scheduler (default 25 s). */
+  /** How long the buy waits for bridged cash before handing over to the scheduler (default 10 s). */
   bridgeWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -692,7 +692,8 @@ async function bridgeAndBuy(
   // Wait for the cash on the buy chain (Across usually lands in seconds).
   const toCash = cashToken(req.chain);
   const expectUsd = usd2(req.notionalUsd * 0.99);
-  const wait = deps.bridgeWaitMs ?? 25_000;
+  // Short: the request also waits on vault creation and ENS; the scheduler finishes slower bridges.
+  const wait = deps.bridgeWaitMs ?? 10_000;
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   let arrivedUsd = 0;
   for (let waited = 0; ; waited += 3_000) {
