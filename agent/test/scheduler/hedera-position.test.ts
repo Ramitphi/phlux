@@ -48,3 +48,43 @@ describe('ensureHederaPosition', () => {
     expect(again).toEqual({ status: 'skipped', reason: 'already attempted today' });
   });
 });
+
+describe('ensureHederaPosition catch-up log', () => {
+  beforeEach(() => resetHederaPosition());
+  const V = { ...VARS, HCS_TOPIC_ID: '0.0.10978123' };
+
+  it('holds the token but no HCS record: publishes one record with the real tx ids', async () => {
+    const publish = vi.fn(async () => ({ sequenceNumber: 96 }));
+    const d: HederaPositionDeps = {
+      balance: async () => 1040115,
+      logged: async () => false,
+      positionTxs: async () => ['0.0.1-1-1', '0.0.2-2-2'],
+      action: () =>
+        ({
+          quote: async () => ({ pipeline: {} }),
+          record: () => ({ intent: 'x', decision: 'wait', txHashes: [] }),
+          publish,
+        }) as unknown as ActionDeps,
+      now,
+    };
+    const r = await ensureHederaPosition(V, d);
+    expect(r).toMatchObject({ status: 'skipped' });
+    expect((r as { reason: string }).reason).toContain('logged position to HCS #96');
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        intent: 'hedera position GOOGL',
+        decision: 'execute',
+        chain: 'hedera',
+        txHashes: ['0.0.1-1-1', '0.0.2-2-2'],
+      }),
+    );
+  });
+
+  it('already logged: just skips', async () => {
+    const d: HederaPositionDeps = { ...deps(5), logged: async () => true, positionTxs: async () => [] };
+    expect(await ensureHederaPosition(V, d)).toEqual({
+      status: 'skipped',
+      reason: 'already holds GOOGL on Hedera',
+    });
+  });
+});

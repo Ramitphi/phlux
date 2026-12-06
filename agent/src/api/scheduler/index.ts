@@ -10,12 +10,16 @@ import { liveSchedulerDeps } from '../../scheduler/live';
 import {
   ensureHederaPosition,
   mirrorBalance,
+  mirrorLogged,
+  mirrorPositionTxs,
   type HederaPositionDeps,
 } from '../../scheduler/hedera-position';
 import { liveActionDeps } from '../../orders/hedera-action-live';
 
 const liveHederaDeps: HederaPositionDeps = {
   balance: mirrorBalance,
+  logged: mirrorLogged,
+  positionTxs: mirrorPositionTxs,
   action: liveActionDeps,
   now: () => new Date(),
 };
