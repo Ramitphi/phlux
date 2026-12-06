@@ -14,7 +14,7 @@ describe('/.well-known/agent.json', () => {
       url: 'https://phlux.example/v1',
       'x-ens': 'phluxtrade.eth',
     });
-    expect(card.skills.map((s) => s.id)).toEqual(['quote', 'quote-preview']);
+    expect(card.skills.map((s) => s.id)).toEqual(['buy', 'quote', 'quote-preview']);
     expect(card['x-x402'].pricingUsd['GET /v1/preview/quote']).toBe(0);
     expect(card['x-x402'].pricingUsd['GET /v1/quote']).toBe(0.01);
     expect(card['x-x402'].accepts.map((a) => [a.network, a.asset])).toEqual([

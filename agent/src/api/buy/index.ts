@@ -4,7 +4,7 @@
 //                          or permit + transferFrom) → trade
 //   GET  /v1/buy/status  keys/gates/balances, no secrets
 // Live gates: VAULTS_LIVE, ENS_REGISTER_LIVE, EXECUTE_LIVE: ON by default, "false" turns one off (src/live.ts).
-import { Hono } from 'hono';
+import { Hono, type Context, type MiddlewareHandler, type Next } from 'hono';
 import { z } from 'zod';
 import type { ApiRoute } from '../../types.local';
 import {
@@ -31,6 +31,7 @@ import { normalizedEnv } from '../../buy/keys';
 import { buyStatus } from '../../buy/status';
 import { tradeExecutor } from '../accounts/execute';
 import { baseUrlFor } from '../agents';
+import { paid, type PaidConfig } from '../../payments/middleware';
 
 const hex32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
@@ -102,7 +103,15 @@ export interface BuyRouteOptions {
   deps?: (base: { env: Record<string, string | undefined>; baseUrl: string }) => BuyDeps;
   rpc?: BuyChain;
   env?: Record<string, string | undefined>;
+  /** x402 paywall before the buy (the agentic route /v1/agent/buy). Omit = free (web app). */
+  payment?: Partial<PaidConfig>;
 }
+
+/** x402 service fee for an agent-initiated buy (USD). The order itself is funded by the EIP-3009 transfer. */
+export const agentBuyPriceUsd = (e: Record<string, string | undefined> = process.env) => {
+  const n = Number(e.X402_BUY_PRICE_USD);
+  return Number.isFinite(n) && n > 0 ? n : 0.05;
+};
 
 export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
   const nonces = new NonceStore();
@@ -141,7 +150,21 @@ export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
     return c.json(await buyStatus(e, rpc(), vaultConfig(e).factory));
   });
 
-  app.post('/', async (c) => {
+  // Validate before charging: a malformed request never reaches the paywall.
+  const validate = async (c: Context, next: Next) => {
+    const parsed = buyBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_body', issues: parsed.error.issues }, 400);
+    await next();
+  };
+  const paywall: MiddlewareHandler = opts.payment
+    ? (paid({
+        priceUsd: () => agentBuyPriceUsd(env()),
+        description: 'Phlux fund manager: buy a tokenized stock into your vault (one-click buy)',
+        ...opts.payment,
+      }) as unknown as MiddlewareHandler)
+    : async (_c, next) => next();
+
+  app.post('/', validate, paywall, async (c) => {
     const parsed = buyBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_body', issues: parsed.error.issues }, 400);
     const req = parsed.data as BuyRequest & { permit?: Permit; auth?: OwnerAuth };
