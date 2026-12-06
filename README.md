@@ -43,18 +43,19 @@ effective_c = q_c × (1 + (gas_c + rebal_c) / S)
 - **The vault is the user's.** Only the owner can withdraw, change the policy, or replace or revoke the agent. The agent key can only call `execute` on allowlisted targets (Universal Router, Permit2, CCTP, LI.FI) with allowlisted tokens, within daily USDC caps, and the vault checks `minOut` on its own balance.
 - **One shared agent key (the "fund manager")** trades for every vault. A leaked agent key can trade within caps but can't withdraw.
 - **The admin key** on the server can create vaults for users (the factory accepts the owner or the admin) and set the config for *new* vaults. It can't touch existing vaults' funds.
-- **Kill switches:** `VAULTS_LIVE`, `ENS_REGISTER_LIVE` and `EXECUTE_LIVE` are on unless set to `"false"`; there are also daily limits on vault creations and ENS registrations.
+- **Kill switches:** `VAULTS_LIVE`, `ENS_REGISTER_LIVE`, `EXECUTE_LIVE`, `REBALANCE_LIVE` and `HEDERA_ACTION_LIVE` are on unless set to `"false"`; there are also daily limits on vault creations and ENS registrations.
 
 ## Use Phlux as an agent (x402)
-Agents call the API and pay per request with [x402](https://x402.org): **USDC or HBAR on Hedera** (Blocky402 facilitator) or **USDC on Base** (Coinbase CDP). Payment options are a config list ([`agent/src/payments/options.ts`](agent/src/payments/options.ts)).
+Agents call the API and pay per request with [x402](https://x402.org): **USDC or HBAR on Hedera** (Blocky402 facilitator, paid to the agent's account `0.0.10977024`), plus **USDC on Base** (Coinbase CDP) when the CDP keys are configured. An agent gets the same service a person gets from the Buy button: `POST /v1/agent/buy` buys into the agent's own vault on the cheapest chain, and the fund manager then maintains that vault. Payment options are a config list ([`agent/src/payments/options.ts`](agent/src/payments/options.ts)).
 
 | Endpoint | Paid | What it does |
 |---|---|---|
 | `GET /v1/quote?asset=GOOGL&side=buy&notionalUsd=50` | yes | Live pipeline: venues → reference → ranking → policy → HCS log |
 | `POST /v1/ask` | yes | Natural language in, ranked quote + explanation out |
-| `POST /v1/buy` | auth | One-click buy: decide → vault → ENS name → fund (signed transfer to the vault) → trade |
+| `POST /v1/agent/buy` | yes ($0.05 fee) | The one-click buy for agents: decide → vault → ENS name → fund (the agent's EIP-3009 transfer into its vault) → trade. A failed buy isn't charged |
+| `POST /v1/buy` | signed transfer | The same one-click buy, used by the web app |
 | `GET/POST /v1/accounts` | x402 or owner signature | Open a vault account, read it, submit trade intents |
-| `POST /v1/orders` | yes | Buy via SODAX on Hedera, delivered to the payer |
+| `POST /v1/orders` | x402 when `ORDERS_LIVE=true` (otherwise a priced preview) | Buy via SODAX on Hedera, delivered to the payer's Hedera account |
 | `GET /v1/agents/:name`, `/v1/agents/by-owner/:owner` | free | Vault and agent directory backed by ENS |
 | `GET /v1/preview/quote` | free (≤ $100) | Same ranking, for trying the API |
 | `/.well-known/agent.json` | free | A2A agent card (capabilities, prices) |
