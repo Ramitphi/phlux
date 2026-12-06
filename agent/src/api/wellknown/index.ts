@@ -4,6 +4,7 @@
 // https://github.com/google-agentic-commerce/a2a-x402
 import { Hono } from 'hono';
 import type { ApiRoute } from '../../types.local';
+import { agentBuyPriceUsd } from '../buy';
 import {
   enabledOptions,
   PAYMENT_OPTIONS,
@@ -23,11 +24,12 @@ export interface AgentCardOptions {
 
 export function agentCard({ baseUrl, options = PAYMENT_OPTIONS, payTo }: AgentCardOptions) {
   const quotePrice = quotePriceUsd();
+  const buyPrice = agentBuyPriceUsd();
   return {
     protocolVersion: '0.3.0',
     name: 'Phlux',
     description:
-      'Best-execution agent for tokenized stocks across Ethereum, Base, Robinhood Chain and Hedera. Pay per call with x402.',
+      'Phlux fund manager (phluxtrade.eth): buys tokenized stocks into your own vault on the cheapest chain (Base, Robinhood Chain, Arbitrum; quotes Ethereum and Hedera too), then keeps relocating it when the net gain clears 1% and $10. Every decision is logged to Hedera HCS. Pay per call with x402.',
     url: `${baseUrl}/v1`,
     version: '0.1.0',
     provider: { organization: 'Phlux', url: baseUrl },
@@ -43,6 +45,14 @@ export function agentCard({ baseUrl, options = PAYMENT_OPTIONS, payTo }: AgentCa
     defaultInputModes: ['application/json'],
     defaultOutputModes: ['application/json'],
     skills: [
+      {
+        id: 'buy',
+        name: 'Buy into your vault',
+        description:
+          'POST /v1/agent/buy {asset, notionalUsd, chain, handle, authorization} → picks the cheapest chain, creates your vault + <handle>.phluxtrade.eth, pulls your EIP-3009 signed USDC/USDG transfer into the vault and trades it. The x402 payment is the service fee; failed buys are not charged. The fund manager then rebalances the vault every 15 minutes.',
+        tags: ['x402', 'paid', 'vault', 'buy'],
+        examples: ['POST /v1/agent/buy'],
+      },
       {
         id: 'quote',
         name: 'Quote',
@@ -63,7 +73,11 @@ export function agentCard({ baseUrl, options = PAYMENT_OPTIONS, payTo }: AgentCa
     'x-ens': ENS_NAME,
     'x-x402': {
       configured: Boolean(payTo),
-      pricingUsd: { 'GET /v1/quote': quotePrice, 'GET /v1/preview/quote': 0 },
+      pricingUsd: {
+        'POST /v1/agent/buy': buyPrice,
+        'GET /v1/quote': quotePrice,
+        'GET /v1/preview/quote': 0,
+      },
       accepts: enabledOptions(options).map((o) => ({
         id: o.id,
         network: o.network,
