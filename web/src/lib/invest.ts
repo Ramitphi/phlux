@@ -196,5 +196,5 @@ export const DECISION_COPY: Record<Decision, { label: string; tone: 'ok' | 'warn
 };
 
 /** Quick-pick prompts built from the asset registry (no hard-coded tickers). */
-export const quickPicks = (amountUsd = 50): string[] =>
+export const quickPicks = (amountUsd = 5): string[] =>
   ASSETS.map((a) => `buy $${amountUsd} of ${a.symbol}`);

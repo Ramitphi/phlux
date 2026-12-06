@@ -67,7 +67,7 @@ describe('invest helpers', () => {
   });
 
   it('builds quick picks from the asset registry', () => {
-    expect(quickPicks()).toContain('buy $50 of GOOGL');
+    expect(quickPicks()).toContain('buy $5 of GOOGL');
   });
 
   it('maps API errors to actionable copy', () => {
