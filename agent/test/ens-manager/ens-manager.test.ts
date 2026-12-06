@@ -78,12 +78,12 @@ describe('POST /admin/ens/manager', () => {
     const keys: string[] = [];
     for (const call of args[0] as `0x${string}`[]) {
       const d = decodeFunctionData({ abi: RESOLVER_ABI, data: call });
-      expect((d.args as unknown[])[0]).toBe(dns);
-      if (d.functionName === 'setText') keys.push((d.args as string[])[1]!);
+      expect((d.args as unknown as unknown[])[0]).toBe(dns);
+      if (d.functionName === 'setText') keys.push((d.args as unknown as string[])[1]!);
       else {
         expect(d.functionName).toBe('setAddress');
-        expect((d.args as unknown[])[1]).toBe(60n);
-        expect(((d.args as string[])[2] as string).toLowerCase()).toBe(AGENT);
+        expect((d.args as unknown as unknown[])[1]).toBe(60n);
+        expect(((d.args as unknown as string[])[2] as string).toLowerCase()).toBe(AGENT);
       }
     }
     expect(keys.sort()).toEqual([...MANAGER_TEXT_KEYS].sort());
