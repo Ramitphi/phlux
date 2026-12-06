@@ -54,7 +54,7 @@ export default function PolicyPage() {
       <div>
         <h1 className="text-2xl font-semibold">Policy</h1>
         <p className="mt-1 text-sm text-muted">
-          The limits your agent trades within. They are enforced by the vault contract, not just the
+          The limits the Phlux agent trades your vault within. They are enforced by the vault contract, not just the
           agent.
         </p>
       </div>

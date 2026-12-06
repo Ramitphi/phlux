@@ -63,7 +63,7 @@ export default function PortfolioPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Portfolio</h1>
-          <p className="mt-1 text-sm text-muted">Live balances across every chain your agent trades on.</p>
+          <p className="mt-1 text-sm text-muted">Live balances across every chain the Phlux agent trades your vault on.</p>
         </div>
         {path && (
           <button
