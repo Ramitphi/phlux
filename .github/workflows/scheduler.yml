@@ -1,0 +1,40 @@
+# WP-56: the Phlux fund manager runs every 15 minutes (Vercel Hobby crons are daily-only).
+# Needs repo secret PHLUX_ADMIN_TOKEN (= the agent's ADMIN_TOKEN); optional repo var PHLUX_API_URL.
+name: scheduler
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: 'Plan only (no transactions)'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: phlux-scheduler
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /admin/scheduler/run
+        env:
+          API_URL: ${{ vars.PHLUX_API_URL || 'https://api.phlux.trade' }}
+          TOKEN: ${{ secrets.PHLUX_ADMIN_TOKEN }}
+          DRY_RUN: ${{ inputs.dryRun == true && 'true' || 'false' }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::PHLUX_ADMIN_TOKEN secret is not set"; exit 1; fi
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 120 \
+            -X POST "$API_URL/admin/scheduler/run" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "{\"dryRun\":$DRY_RUN}")
+          if command -v jq >/dev/null; then jq . out.json || cat out.json; else cat out.json; fi
+          echo "HTTP $code"
+          case "$code" in 2*) ;; *) exit 1 ;; esac

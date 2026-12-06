@@ -1,0 +1,73 @@
+# Clickable admin actions (no CLI, token stays in GitHub secrets): Actions → "Phlux admin" → Run workflow.
+# Needs repo secret PHLUX_ADMIN_TOKEN (= the agent's ADMIN_TOKEN); optional repo var PHLUX_API_URL.
+name: Phlux admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Admin action'
+        type: choice
+        options: [scheduler-run, hedera-buy, ens-manager]
+        default: scheduler-run
+      live:
+        description: 'Live (unchecked = dry run / plan only)'
+        type: boolean
+        default: false
+      notional:
+        description: 'USD notional (hedera-buy only)'
+        type: string
+        default: '3'
+
+permissions: {}
+
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the admin route
+        env:
+          API_URL: ${{ vars.PHLUX_API_URL || 'https://api.phlux.trade' }}
+          TOKEN: ${{ secrets.PHLUX_ADMIN_TOKEN }}
+          ACTION: ${{ inputs.action }}
+          LIVE: ${{ inputs.live && 'true' || 'false' }}
+          NOTIONAL: ${{ inputs.notional }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::PHLUX_ADMIN_TOKEN secret is not set"; exit 1; fi
+          extra=()
+          case "$ACTION" in
+            scheduler-run)
+              path=/admin/scheduler/run
+              body=$(jq -nc --argjson live "$LIVE" '{dryRun: ($live | not)}') ;;
+            hedera-buy)
+              if ! [[ "$NOTIONAL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo "::error::notional must be a number"; exit 1; fi
+              path=/admin/hedera/buy
+              body=$(jq -nc --argjson n "$NOTIONAL" '{asset: "GOOGL", notionalUsd: $n}')
+              if [ "$LIVE" = true ]; then extra=(-H "idempotency-key: gha-$RUN_ID"); fi ;;
+            ens-manager)
+              path=/admin/ens/manager
+              body=$(jq -nc --argjson live "$LIVE" '{live: $live}') ;;
+            *) echo "::error::unknown action $ACTION"; exit 1 ;;
+          esac
+          echo "POST $API_URL$path $body"
+          set +e
+          curl -sS --fail-with-body --max-time 120 -o out.json -w '%{http_code}' \
+            -X POST "$API_URL$path" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            "${extra[@]}" -d "$body" > code.txt
+          rc=$?
+          set -e
+          code=$(cat code.txt)
+          pretty=$(jq . out.json 2>/dev/null || cat out.json)
+          echo "$pretty"
+          echo "HTTP $code"
+          {
+            echo "### Phlux admin: \`$ACTION\` (live: $LIVE) → HTTP $code"
+            echo '```json'
+            echo "$pretty"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
