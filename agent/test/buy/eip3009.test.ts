@@ -5,6 +5,8 @@ import { authenticate, oneClickBuy, type BuyRequest } from '../../src/buy';
 import { createBuyApp } from '../../src/api/buy';
 import { EIP3009_ABI } from '../../src/buy/eip3009';
 import { clearPermitDomains } from '../../src/buy/permit';
+import type { Quote, QuoteRequest, Venue } from '@phlux/config';
+import { pipelineDeps } from '../accounts/helpers';
 import {
   ADMIN_KEY,
   AGENT_KEY,
@@ -105,6 +107,73 @@ describe('EIP-3009 authorization (WP-52)', () => {
       a.nonce,
     ]);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ dryRun: false }));
+  });
+
+  const USDG = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168' as const;
+  const usdgDomain = {
+    name: 'Global Dollar',
+    version: '1',
+    chainId: 4663,
+    verifyingContract: USDG,
+  };
+  const robinhoodVenue: Venue = {
+    kind: 'uniswap',
+    supports: (c) => c === 'robinhood',
+    quote: async (q: QuoteRequest): Promise<Quote> => ({
+      venue: 'uniswap',
+      chain: q.token.chain,
+      token: q.token,
+      side: q.side,
+      amountIn: q.amountIn,
+      amountOut: '1',
+      avgPrice: 300,
+      gasUsd: 0.01,
+      quotedAt: new Date(NOW).toISOString(),
+    }),
+  };
+
+  it('robinhood/USDG: signed on the USDG domain, vault + transfer on robinhood with the agent key', async () => {
+    const a = await signAuthorization(undefined, {}, usdgDomain);
+    const { rpc, send } = mockRpc();
+    const { deps } = buyDeps({
+      rpc,
+      env: allLive,
+      pipeline: pipelineDeps({ venues: async () => [robinhoodVenue] }),
+    });
+    const r = await oneClickBuy(a.from, req({ authorization: a, chain: 'robinhood' }), deps);
+    expect(r.steps.vault.status).toBe('sent');
+    expect(r.steps.fund).toMatchObject({ status: 'sent', amount: '50000000' });
+    expect(send.mock.calls.map((c) => c[0])).toEqual(['robinhood', 'robinhood']);
+    const [, key, tx] = send.mock.calls[1]!;
+    expect(key).toBe(AGENT_KEY);
+    expect(tx.to).toBe(USDG);
+    expect(rpc.read).toHaveBeenCalledWith(
+      'robinhood',
+      expect.objectContaining({ functionName: 'authorizationState' }),
+    );
+    // A Base-signed (USDC domain) authorization is refused for a robinhood buy.
+    const base = await signAuthorization();
+    await expect(
+      authenticate(req({ authorization: base, chain: 'robinhood' }), deps),
+    ).rejects.toMatchObject({ code: 'authorization_wrong_chain', status: 400 });
+    await expect(
+      authenticate(
+        req({ authorization: { ...a, chainId: undefined, token: USDC }, chain: 'robinhood' }),
+        deps,
+      ),
+    ).rejects.toMatchObject({ code: 'authorization_wrong_token', status: 400 });
+  });
+
+  it('503 agent_no_gas when the agent has ~no native gas on the chain; nothing sent', async () => {
+    const a = await signAuthorization();
+    const { rpc, send } = mockRpc({ gas: 0n });
+    const { deps, ensSend } = buyDeps({ rpc, env: allLive });
+    await expect(oneClickBuy(a.from, req({ authorization: a }), deps)).rejects.toMatchObject({
+      code: 'agent_no_gas',
+      status: 503,
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(ensSend).not.toHaveBeenCalled();
   });
 
   it('a failing createVault never submits the authorization', async () => {

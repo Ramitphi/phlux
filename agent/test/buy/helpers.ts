@@ -62,6 +62,12 @@ export async function signAuthorization(
     validBefore: bigint;
     nonce: Hex;
   }> = {},
+  domain: { name: string; version: string; chainId: number; verifyingContract: Address } = {
+    name: 'USD Coin',
+    version: '2',
+    chainId: 8453,
+    verifyingContract: USDC,
+  },
 ): Promise<Authorization> {
   const acct = privateKeyToAccount(key);
   const msg = {
@@ -73,7 +79,7 @@ export async function signAuthorization(
     nonce: over.nonce ?? hash(7),
   };
   const signature = await acct.signTypedData({
-    domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: USDC },
+    domain,
     types: {
       TransferWithAuthorization: [
         { name: 'from', type: 'address' },
@@ -88,7 +94,8 @@ export async function signAuthorization(
     message: msg,
   });
   return {
-    token: USDC,
+    chainId: domain.chainId,
+    token: domain.verifyingContract,
     from: msg.from,
     to: msg.to,
     value: String(msg.value),
@@ -108,6 +115,8 @@ export interface RpcState {
   /** EIP-3009 authorizationState(from, nonce). */
   authUsed?: boolean;
   sendFails?: string;
+  /** Native gas balance of every address (wei). Default 0.01 ETH. */
+  gas?: bigint;
 }
 
 export function mockRpc(state: Partial<RpcState> = {}) {
@@ -138,7 +147,7 @@ export function mockRpc(state: Partial<RpcState> = {}) {
       }
       throw new Error(`no mock for ${call.functionName}`);
     }) as BuyChain['read'],
-    getBalance: async () => 10n ** 16n,
+    getBalance: vi.fn(async () => s.gas ?? 10n ** 16n) as BuyChain['getBalance'],
     send: send as BuyChain['send'],
   };
   return { rpc, send, state: s };
