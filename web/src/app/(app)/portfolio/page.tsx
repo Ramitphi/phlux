@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useAccount } from 'wagmi';
 import { WalletButton } from '@/components/WalletButton';
+import { VaultWithdraw } from '@/components/VaultWithdraw';
 import { VaultActivity } from './VaultActivity';
 import {
   HEDERA_ACCOUNT_KEY,
@@ -142,6 +143,7 @@ export default function PortfolioPage() {
         </>
       )}
 
+      {address && <VaultWithdraw owner={address} />}
       {address && <VaultActivity owner={address} />}
     </section>
   );
