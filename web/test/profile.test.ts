@@ -152,6 +152,16 @@ describe('profileView', () => {
     expect(v.chains.every((c) => c.address === null && c.deployed === null)).toBe(true);
     expect(v.meta.capabilities).toEqual([]);
   });
+  it('manager defaults to the parent name, else the phlux.manager record', () => {
+    const base = { name: 'hundi.phluxtrade.eth', found: true, addresses: {} };
+    expect(profileView('hundi', { ...base, texts: {} }).manager).toEqual({
+      name: 'phluxtrade.eth',
+      href: 'https://app.ens.domains/phluxtrade.eth',
+    });
+    expect(
+      profileView('hundi', { ...base, texts: { 'phlux.manager': 'mgr.eth' } }).manager.name,
+    ).toBe('mgr.eth');
+  });
   it('prettyJson falls back to the raw text', () => {
     expect(prettyJson('not json')).toBe('not json');
     expect(prettyJson(undefined)).toBeNull();

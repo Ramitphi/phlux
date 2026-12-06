@@ -1,6 +1,6 @@
 'use client';
 
-// Agent name for one-click Buy (WP-46): required, checked live against ENS via GET /v1/agents.
+// Vault name for one-click Buy (WP-46): required, checked live against ENS via GET /v1/agents.
 // A wallet that already has a name (accounts API `ens`, else the handle saved after a buy) sees it
 // instead of the input.
 import Link from 'next/link';
@@ -97,7 +97,7 @@ export function ProfileHandleField({ h, disabled }: { h: AgentHandle; disabled?:
   if (h.existing)
     return (
       <p className="border border-line bg-bg px-3 py-2 text-sm">
-        <span className="text-muted">Your agent: </span>
+        <span className="text-muted">Your vault: </span>
         <Link href={`/${h.handle}`} className="font-mono text-brand hover:underline">
           {ensFor(h.handle)} ↗
         </Link>
@@ -107,7 +107,7 @@ export function ProfileHandleField({ h, disabled }: { h: AgentHandle; disabled?:
   return (
     <div className="space-y-1">
       <label htmlFor="agent-handle" className="block text-sm font-semibold">
-        Choose your agent name
+        Name your vault
       </label>
       <div className="flex items-center border border-line bg-bg font-mono text-sm focus-within:border-brand">
         <input
@@ -122,6 +122,10 @@ export function ProfileHandleField({ h, disabled }: { h: AgentHandle; disabled?:
         />
         <span className="pr-3 text-muted">.{PARENT_ENS}</span>
       </div>
+      <p className="text-xs text-muted">
+        Your vault&apos;s public name on ENS. The Phlux agent ({PARENT_ENS}) manages it within your
+        vault&apos;s rules.
+      </p>
       <p aria-live="polite" className={`text-xs ${copy.className}`}>
         {copy.text}
       </p>

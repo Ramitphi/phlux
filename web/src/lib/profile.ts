@@ -42,6 +42,8 @@ export const TEXT_KEYS = {
   capabilities: 'phlux.capabilities',
   assets: 'phlux.assets',
   owner: 'phlux.owner',
+  /** Manager (fund-manager agent) ENS name; defaults to the parent name. */
+  manager: 'phlux.manager',
 } as const;
 
 export type AgentLookup = { status: 'found'; agent: ResolvedAgent } | { status: 'not_found' };
@@ -65,13 +67,7 @@ export const agentOwner = (a: ResolvedAgent): string | null =>
   a.texts[TEXT_KEYS.owner] ?? a.addresses.ethereum ?? null;
 
 export type Availability =
-  | 'empty'
-  | 'invalid'
-  | 'checking'
-  | 'available'
-  | 'yours'
-  | 'taken'
-  | 'error';
+  'empty' | 'invalid' | 'checking' | 'available' | 'yours' | 'taken' | 'error';
 
 /** Live availability of a handle for `owner`, from the lookup state. */
 export function availability(a: {
@@ -94,7 +90,7 @@ export function availability(a: {
 export const canUseHandle = (s: Availability) => s === 'available' || s === 'yours';
 
 export const AVAILABILITY_COPY: Record<Availability, { text: string; className: string }> = {
-  empty: { text: 'Pick a name for your agent.', className: 'text-muted' },
+  empty: { text: 'Pick a name for your vault.', className: 'text-muted' },
   invalid: { text: '3–32 characters: a–z, 0–9 and hyphens.', className: 'text-warn' },
   checking: { text: 'Checking…', className: 'text-muted' },
   available: { text: '✓ Available', className: 'text-accent-ink' },
@@ -137,6 +133,8 @@ export interface ProfileView {
   description: string | null;
   ensUrl: string;
   owner: string | null;
+  /** The Phlux agent that manages this vault (ENS name + app link). */
+  manager: { name: string; href: string };
   vault: string | null;
   chains: ProfileChainRow[];
   meta: {
@@ -173,12 +171,14 @@ export function profileView(
   const hs = hashscanBase(network);
   const topic = t[TEXT_KEYS.hcsTopic];
   const account = t[TEXT_KEYS.hederaAccount];
+  const manager = t[TEXT_KEYS.manager] || PARENT_ENS;
   return {
     name: a.name,
     handle,
     description: t[TEXT_KEYS.description] ?? null,
     ensUrl: ensAppLink(a.name),
     owner: agentOwner(a),
+    manager: { name: manager, href: ensAppLink(manager) },
     vault: chains.find((c) => c.address)?.address ?? null,
     chains,
     meta: {
