@@ -76,7 +76,7 @@ curl -sS -X POST "$PHLUX_API_URL/admin/scheduler/run" \
 2. **Actions → "Phlux admin" → Run workflow**, pick an action, tick **live** only for a real run:
    - `scheduler-run` → `POST /admin/scheduler/run {"dryRun": !live}`
    - `hedera-buy` → `POST /admin/hedera/buy {"asset":"GOOGL","notionalUsd":<notional>}` (idempotency key
-     `gha-<run id>` when live). The route stays a dry run unless `HEDERA_ACTION_LIVE=true` is set on Vercel.
+     `gha-<run id>` when live). The route is live by default; `HEDERA_ACTION_LIVE=false` on Vercel turns it into a dry run.
    - `ens-manager` → `POST /admin/ens/manager {"live": <live>}`
 3. The JSON response is pretty-printed in the log and in the run's summary page; the job fails on non-2xx.
    The token is passed via env and never echoed.

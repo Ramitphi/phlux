@@ -15,23 +15,23 @@ Auth is the same as `/admin/*`: `authorization: Bearer <ADMIN_TOKEN>` (403 if un
 ## Guardrails
 | Guardrail | Setting |
 | --- | --- |
-| Live switch | `HEDERA_ACTION_LIVE=true` turns it on. Otherwise it's a dry run: it decides, checks association, returns the `plan`, and sends nothing (no tx, no HCS) |
+| Live switch | Live by default. `HEDERA_ACTION_LIVE=false` is the kill switch, and then it's a dry run: it decides, checks association, returns the `plan`, and sends nothing (no tx, no HCS) |
 | Max size | `notionalUsd ≤ HEDERA_ACTION_MAX_USD` (default 5); SODAX minimum $2 |
 | Rate | 3 live calls per UTC day per instance (429 `daily_limit`); dry runs don't count |
 | Idempotency | optional `idempotency-key` header (or `idempotencyKey` in the body) replays the stored result |
 
 ## Vercel env
-`ADMIN_TOKEN`, `HEDERA_ACTION_LIVE=true`, `HEDERA_ACCOUNT_ID=0.0.10977024`, `HEDERA_PRIVATE_KEY` (ECDSA hex),
+`ADMIN_TOKEN`, `HEDERA_ACCOUNT_ID=0.0.10977024`, `HEDERA_PRIVATE_KEY` (ECDSA hex),
 `HEDERA_NETWORK=mainnet` (default), `HCS_TOPIC_ID=0.0.10978123`, optional `HEDERA_ACTION_MAX_USD`, `RPC_URL_HEDERA`,
 `POLICY_ALLOW_MARKET_CLOSED=true` (needed to trade on a weekend). Redeploy after changing env.
 
 ## Run it
 ```bash
-# 1) dry run first (before setting HEDERA_ACTION_LIVE): inspect decision, reasons, plan
+# 1) optional dry run (only while HEDERA_ACTION_LIVE=false): inspect decision, reasons, plan
 curl -s -X POST https://api.phlux.trade/admin/hedera/buy \
   -H "authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
   -d '{"asset":"GOOGL","notionalUsd":3}'
-# 2) live (after HEDERA_ACTION_LIVE=true + redeploy): same call, with an idempotency key
+# 2) live (default): same call, with an idempotency key
 curl -s -X POST https://api.phlux.trade/admin/hedera/buy \
   -H "authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
   -H 'idempotency-key: googl-1' -d '{"asset":"GOOGL","notionalUsd":3}'
