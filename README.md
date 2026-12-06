@@ -1,14 +1,16 @@
 # Phlux
 
-**Pick a stock, click Buy. Your own AI agent buys it on whichever chain is cheapest right now.**
+**Pick a stock, click Buy. The Phlux agent buys it for your vault on whichever market is cheapest right now.**
 
-Phlux gives every user a personal trading agent with an ENS name and limited rights over the user's own vault. The user connects a wallet, picks a trade and clicks **Buy**: one signature, and everything else happens behind the scenes.
+Phlux is **one AI fund-manager agent** (`phluxtrade.eth`) that manages many user vaults. Each user owns a multi-chain vault with its own ENS name (`<handle>.phluxtrade.eth`) and its own on-chain rules; the agent trades each vault across markets only within that vault's rules. The user connects a wallet, picks a trade and clicks **Buy**: one signature, and everything else happens behind the scenes.
 
 1. **Vault.** A per-user `PhluxVault` is created through `PhluxVaultFactory` (CREATE2, so the same address on Base, Arbitrum and Robinhood Chain).
-2. **Agent name.** The agent is registered as `<handle>.phluxtrade.eth` on ENS, with records for the owner, the vault on every chain, its capabilities and a profile page.
-3. **Funding.** The single signature is an EIP-2612 USDC permit; the server moves exactly the shortfall into the vault.
+2. **Vault name.** The vault is named `<handle>.phluxtrade.eth` on ENS, with records for the owner, the vault address on every chain, its manager (`phluxtrade.eth`) and a public profile page.
+3. **Funding.** The single signature is an EIP-3009 signed transfer of the vault chain's cash (USDC on Base/Arbitrum, USDG on Robinhood Chain) **from the user straight to their vault contract**. No spending permission is granted to anyone; the agent only delivers the signed transfer.
 4. **Trade.** The agent compares the *all-in* price of tokenized US stocks (Ondo, Coinbase, Robinhood tokens) on **Ethereum, Base and Robinhood Chain** (Uniswap Trading API) and **Hedera** (SODAX) against a Chainlink reference, then swaps on the best venue from the vault through the Uniswap Universal Router.
 5. **Audit trail.** Every decision is logged to **Hedera Consensus Service** on mainnet.
+
+**Between clicks, the agent keeps managing every vault.** Every 15 minutes ([`agent/src/scheduler`](agent/src/scheduler), triggered by [`.github/workflows/scheduler.yml`](.github/workflows/scheduler.yml)) it reads each vault's holdings on Base and Robinhood Chain, prices them on every market, and decides whether a **relocation** (sell where a position trades rich, buy the same stock where it's cheaper) or a **cash rebalance** pays after all costs. Above the threshold (default ≥ 1% and ≥ $10) it **moves the money**: same-chain sell → buy, or sell → bridge the cash to the same vault on the other chain (CCTP / LI.FI) → buy once it arrives. Every run, including "hold", is logged to HCS with the numbers. Kill switch: `REBALANCE_LIVE=false`.
 
 Any AI agent can use the same features over an **x402-paid API**; the web app is just another client.
 
@@ -16,7 +18,7 @@ Any AI agent can use the same features over an **x402-paid API**; the web app is
 
 | | |
 |---|---|
-| Web app | https://phlux.trade (Invest → Buy; agent profiles at `phlux.trade/<handle>`). Mirror: https://phlux-kappa.vercel.app |
+| Web app | https://phlux.trade (Invest → Buy; vault profiles at `phlux.trade/<handle>`). Mirror: https://phlux-kappa.vercel.app |
 | Agent API | https://api.phlux.trade (A2A card at `/.well-known/agent.json`). Mirror: https://phlux-fcm3.vercel.app |
 | Vault factory | `0x29280D2DB68C4Ed9087C1f5DA64876c030A01199` on Base, Arbitrum and Robinhood Chain ([deployments](contracts/deployments/)) |
 | ENS parent | `phluxtrade.eth` (Ethereum mainnet, ENSv2 Permissioned Resolver) |
@@ -50,16 +52,16 @@ Agents call the API and pay per request with [x402](https://x402.org): **USDC or
 |---|---|---|
 | `GET /v1/quote?asset=GOOGL&side=buy&notionalUsd=50` | yes | Live pipeline: venues → reference → ranking → policy → HCS log |
 | `POST /v1/ask` | yes | Natural language in, ranked quote + explanation out |
-| `POST /v1/buy` | auth | One-click buy: vault → ENS → fund → trade (USDC permit or owner signature) |
+| `POST /v1/buy` | auth | One-click buy: decide → vault → ENS name → fund (signed transfer to the vault) → trade |
 | `GET/POST /v1/accounts` | x402 or owner signature | Open a vault account, read it, submit trade intents |
 | `POST /v1/orders` | yes | Buy via SODAX on Hedera, delivered to the payer |
-| `GET /v1/agents/:name`, `/v1/agents/by-owner/:owner` | free | Agent directory backed by ENS |
+| `GET /v1/agents/:name`, `/v1/agents/by-owner/:owner` | free | Vault and agent directory backed by ENS |
 | `GET /v1/preview/quote` | free (≤ $100) | Same ranking, for trying the API |
 | `/.well-known/agent.json` | free | A2A agent card (capabilities, prices) |
 
 ## Prizes we're submitting to
-- **Hedera: Smartest DeFi Agent.** The agent ranks Hedera (SODAX) against EVM venues, can buy stocks on Hedera mainnet, logs every decision to HCS ([`agent/src/hedera/hcs/logger.ts`](agent/src/hedera/hcs/logger.ts)), and accepts x402 payments that settle on Hedera.
-- **ENS: Best Integration of AI Agents with ENSv2.** Each agent is `<handle>.phluxtrade.eth`, registered automatically in the Buy flow through the ENSv2 Permissioned Resolver ([`agent/src/ens/index.ts#L174`](agent/src/ens/index.ts#L174)). Its records ([`agent/src/ens/records.ts`](agent/src/ens/records.ts), ENSIP-26 keys where they exist) hold the owner, the vault address on every chain, capabilities, endpoints and a public profile page at `phlux.trade/<handle>`. The API resolves agents and owners through ENS.
+- **Hedera: Smartest DeFi Agent.** The agent ranks Hedera (SODAX) against EVM venues, can buy stocks on Hedera mainnet, logs every decision to HCS ([`agent/src/hedera/hcs/logger.ts`](agent/src/hedera/hcs/logger.ts)), and accepts x402 payments that settle on Hedera. The agent's home is its own Hedera account; it decides and executes a buy on Hedera (SODAX) with its own HBAR, capped and admin-gated ([`agent/src/orders/hedera-action.ts`](agent/src/orders/hedera-action.ts)), with the decision and tx ids on HCS.
+- **ENS: Best Integration of AI Agents with ENSv2.** The agent's identity is `phluxtrade.eth` (ENSIP-26 agent records: context, endpoints, Hedera account, HCS topic). Each vault it manages is `<handle>.phluxtrade.eth`, registered automatically in the Buy flow through the ENSv2 Permissioned Resolver ([`agent/src/ens/index.ts#L174`](agent/src/ens/index.ts#L174)). Its records ([`agent/src/ens/records.ts`](agent/src/ens/records.ts), ENSIP-26 keys where they exist) hold the owner, the vault address on every chain, its manager and a public profile page at `phlux.trade/<handle>`. A reverse record on the parent maps each owner to their vault name without log scans. The API resolves vaults, owners and the agent through ENS.
 - **Uniswap: Build with Uniswap.** Every EVM quote and swap goes through the Uniswap Trading API, and the vault executes through the Universal Router with an on-chain Permit2 allowance. See the links below and [FEEDBACK.md](FEEDBACK.md).
 
 ## Uniswap integration (file links)
