@@ -85,6 +85,19 @@ export const DECISION_STYLES: Record<DecisionRecord['decision'], string> = {
   reject: 'border-reject bg-reject/10 text-reject',
 };
 
+/**
+ * Badge for a decision. An "execute" decision with no tx hashes was a quote or ask (nothing was
+ * traded), so it must not look like a trade. Only records with tx hashes read "Executed".
+ */
+export function decisionBadge(m: Pick<DecisionRecord, 'decision' | 'txHashes'>): {
+  label: string;
+  style: string;
+} {
+  if (m.txHashes.length > 0) return { label: 'Executed', style: DECISION_STYLES.execute };
+  if (m.decision === 'execute') return { label: 'Quote · best route', style: DECISION_STYLES.wait };
+  return { label: m.decision, style: DECISION_STYLES[m.decision] };
+}
+
 /** Consensus timestamp ("seconds.nanos") or ISO string → Date. */
 export function entryDate(e: ActivityEntry): Date {
   const secs = Number(e.consensusTimestamp);

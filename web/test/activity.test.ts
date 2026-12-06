@@ -83,3 +83,12 @@ describe('activity helpers', () => {
     );
   });
 });
+
+describe('decisionBadge', () => {
+  it('marks only records with tx hashes as executed; an execute decision without txs is a quote', async () => {
+    const { decisionBadge } = await import('../src/lib/activity');
+    expect(decisionBadge({ decision: 'execute', txHashes: ['0xabc'] }).label).toBe('Executed');
+    expect(decisionBadge({ decision: 'execute', txHashes: [] }).label).toBe('Quote · best route');
+    expect(decisionBadge({ decision: 'wait', txHashes: [] }).label).toBe('wait');
+  });
+});
