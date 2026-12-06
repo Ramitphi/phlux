@@ -143,6 +143,39 @@ export function walletShortMessage(a: {
   return `${head} You do have ${ac.cash!.symbol} on ${ac.name}; buying there is the cheapest option you can pay for now.`;
 }
 
+/**
+ * Cross-chain funding (WP-63): when the wallet lacks the buy chain's cash, the first other chain (in
+ * `candidates` order) with a signed-transfer cash token where the wallet holds the full notional.
+ * The agent bridges from there to the buy chain. null = nowhere to pay from.
+ */
+export function pickFundingChain(a: {
+  chain: ChainKey;
+  notionalUsd: number;
+  walletBalances: Partial<Record<ChainKey, bigint>>;
+  candidates: ChainKey[];
+}): ChainKey | null {
+  return (
+    a.candidates.find(
+      (k) =>
+        k !== a.chain &&
+        supports3009(k) &&
+        (a.walletBalances[k] ?? 0n) >= cashUnits(a.notionalUsd, getChain(k).cash!.decimals),
+    ) ?? null
+  );
+}
+
+/** The sign prompt for a cross-chain buy. */
+export function crossChainNote(a: {
+  notionalUsd: number;
+  from: ChainKey;
+  to: ChainKey;
+  vault: Address;
+}): string {
+  const f = getChain(a.from);
+  const amount = a.notionalUsd.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return `Sign to move $${amount} ${f.cash!.symbol} from ${f.name} into your Phlux vault ${shortAddr(a.vault)}. The agent bridges it to ${getChain(a.to).name} (≈$0.02) and buys there. No spending permission is granted.`;
+}
+
 export type AccountAction = 'open' | 'intent';
 
 /** EIP-191 signature by `owner` over `message` (agent/src/accounts/auth.ts `OwnerAuth`). */
