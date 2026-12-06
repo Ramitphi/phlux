@@ -74,7 +74,7 @@ export async function verifyAuthorization(
   const domain = cashDomain(opts.chain);
   if (!domain)
     throw new AuthorizationError('unsupported_chain', `no EIP-3009 cash token on ${opts.chain}`);
-  // Cross-chain funding (sign on A, trade on B) needs a bridge: out of scope, so refuse up front.
+  // The authorization must match the chain it is verified for (the funding chain, WP-63).
   if (a.chainId !== undefined && a.chainId !== domain.chainId)
     throw new AuthorizationError(
       'wrong_chain',
