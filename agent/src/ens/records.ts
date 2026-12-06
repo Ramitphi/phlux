@@ -32,6 +32,12 @@ export const TEXT_KEYS = {
   owner: 'phlux.owner',
 } as const;
 
+/** Text key on the PARENT name mapping an owner to its handle (log-free reverse lookup, WP-47). */
+export const reverseKey = (owner: string) => `phlux.agent.${owner.toLowerCase()}`;
+
+/** Default handle when none is chosen: `p` + the first 8 hex chars of the owner (the /v1/buy default). */
+export const defaultHandle = (owner: string) => `p${owner.slice(2, 10).toLowerCase()}`;
+
 /** The Phlux website; each agent has a profile page at `<web>/<handle>` (WP-46). */
 export const DEFAULT_WEB_URL = 'https://phlux-kappa.vercel.app';
 export const publicWebUrl = (env: Record<string, string | undefined> = process.env) =>

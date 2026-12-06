@@ -42,9 +42,13 @@ Sources: [durin L1Resolver.sol](https://github.com/namestonehq/durin/blob/main/s
 
 ## Owner → name lookup
 
-`findNameByOwner(owner)` (used by `GET /v1/accounts/:owner`, `GET /v1/agents/by-owner/:owner` and `/v1/buy`) works after a serverless cold start. It scans the resolver's logs, newest first, in 5k-block chunks for `TextUpdated(resource, "phlux.owner", value)` where the value equals the owner. A second event, topic `0x66fd1d4e…`, gives `(resource, node, dnsName)` and maps the resource id to the name. The name is then confirmed live: its `phlux.owner` must still equal the owner. Hits are cached in memory for 10 min and misses for 1 min.
+`findNameByOwner(owner)` is used by `GET /v1/accounts/:owner`, `GET /v1/agents/by-owner/:owner` and `/v1/buy`, and it works after a cold start on a public (non-archive) RPC. It tries three sources in order:
 
-**RPC note:** `ethereum-rpc.publicnode.com` (the default) serves logs only for roughly the last 10k blocks (~1.3 days). Older chunks are refused, and the scan skips them. For names older than that, set `RPC_URL_ETHEREUM` to an archive-capable RPC (Alchemy, Infura, …). Names registered by this instance are always found (in-memory).
+1. **Reverse record.** `registerAgent` adds one extra `setText` to the same `multicall`: on the **parent** name, key `phlux.agent.<owner lowercased>` = `<handle>`. This needs no extra transaction; the registrar's root roles cover the parent.
+2. **Default handle.** `p` + the first 8 hex chars of the owner (the `/v1/buy` default). This covers names registered before the reverse record existed, e.g. `p02f9be9d`.
+3. **Log scan** (best effort). The scan looks for `TextUpdated(resource, "phlux.owner", owner)` in the resolver logs, then maps resource → name through the binding event `0x66fd1d4e…`. `ethereum-rpc.publicnode.com` only serves about the last 10k blocks; refused chunks are skipped.
+
+Every candidate must still have `phlux.owner == owner` when read live. Hits are cached in memory for 10 min and misses for 1 min.
 
 ## Costs (mainnet, measured with `eth_estimateGas` on 2026-12-04, 1.7 gwei, ETH ≈ $1585)
 

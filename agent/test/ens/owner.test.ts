@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Address } from 'viem';
+import { encodeAbiParameters, toHex, type Address } from 'viem';
+import { packetToBytes } from 'viem/ens';
 import {
   NAME_BOUND_TOPIC,
   OwnerNameCache,
@@ -126,30 +127,69 @@ describe('scanNameByOwner', () => {
 });
 
 describe('findNameByOwner', () => {
-  const client = () => ({
+  const OTHER = '0x0000000000000000000000000000000000000001';
+  const REV = `phlux.agent.${OWNER.toLowerCase()}`;
+  /** ENS text mock keyed by `name|key`. */
+  const client = (texts: Record<string, string>) => ({
     getEnsAddress: vi.fn(),
-    getEnsText: vi.fn(async () => OWNER as string),
+    getEnsText: vi.fn(
+      async (a: { name: string; key: string }) => texts[`${a.name}|${a.key}`] ?? null,
+    ),
     getEnsResolver: vi.fn(async () => RESOLVER),
     readContract: vi.fn(),
   });
 
-  it('scans logs, then serves the result from the 10-min cache', async () => {
-    const logs = reader([
-      [LATEST, NAME_LOG],
+  it('(a) reverse record on the parent, confirmed by phlux.owner; then cached', async () => {
+    const c = client({
+      [`phluxtrade.eth|${REV}`]: 'alice',
+      'alice.phluxtrade.eth|phlux.owner': OWNER.toLowerCase(),
+    });
+    const logs = reader([]);
+    expect(await findNameByOwner(OWNER, { env: {}, client: c, logs })).toBe('alice.phluxtrade.eth');
+    expect(await findNameByOwner(OWNER, { env: {}, client: c, logs })).toBe('alice.phluxtrade.eth');
+    expect(logs.getLogs).not.toHaveBeenCalled();
+    expect(c.getEnsText).toHaveBeenCalledTimes(2);
+  });
+
+  it('(b) default p<8hex> handle when there is no (valid) reverse record', async () => {
+    const c = client({
+      [`phluxtrade.eth|${REV}`]: 'stolen', // points at a name owned by someone else
+      'stolen.phluxtrade.eth|phlux.owner': OTHER,
+      'p02f9be9d.phluxtrade.eth|phlux.owner': OWNER,
+    });
+    const logs = reader([]);
+    expect(await findNameByOwner(OWNER, { env: {}, client: c, logs })).toBe(
+      'p02f9be9d.phluxtrade.eth',
+    );
+    expect(logs.getLogs).not.toHaveBeenCalled();
+  });
+
+  it('(c) falls back to the log scan, still confirmed live', async () => {
+    // Same resource id as OWNER_LOG, bound to alice.phluxtrade.eth (not the default handle).
+    const aliceLog: RawLog = {
+      topics: [NAME_LOG.topics[0]!, NAME_LOG.topics[1]!, NAME_LOG.topics[2]!],
+      data: encodeAbiParameters(
+        [{ type: 'bytes' }],
+        [toHex(packetToBytes('alice.phluxtrade.eth'))],
+      ),
+    };
+    const at: Array<[bigint, RawLog]> = [
+      [LATEST, aliceLog],
       [LATEST, OWNER_LOG],
-    ]);
-    const c = client();
-    expect(await findNameByOwner(OWNER, { env: {}, client: c, logs })).toBe(
-      'p02f9be9d.phluxtrade.eth',
+    ];
+    const logs = reader(at);
+    const ok = client({ 'alice.phluxtrade.eth|phlux.owner': OWNER });
+    expect(await findNameByOwner(OWNER, { env: {}, client: ok, logs })).toBe(
+      'alice.phluxtrade.eth',
     );
-    expect(await findNameByOwner(OWNER, { env: {}, client: c, logs })).toBe(
-      'p02f9be9d.phluxtrade.eth',
-    );
-    expect(logs.getLogs).toHaveBeenCalledTimes(1);
+    expect(logs.getLogs).toHaveBeenCalled();
+    ownerNames.clear();
+    const moved = client({ 'alice.phluxtrade.eth|phlux.owner': OTHER });
+    expect(await findNameByOwner(OWNER, { env: {}, client: moved, logs: reader(at) })).toBeNull();
   });
 
   it('stays offline with an injected client and no log reader; rememberName fills the cache', async () => {
-    const c = client();
+    const c = client({});
     expect(await findNameByOwner(OWNER, { env: {}, client: c })).toBeNull();
     expect(c.getEnsResolver).not.toHaveBeenCalled();
     rememberName(OWNER, 'alice.phluxtrade.eth');
