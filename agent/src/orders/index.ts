@@ -2,6 +2,7 @@
 // flow. Design: spikes/wp-26-x402/README.md §Pay-and-deliver. Transport-free; the route is api/orders.
 import type { DecisionRecord, Quote } from '@phlux/config';
 import type { PublishInput } from '../hedera/hcs';
+import { isLive } from '../live';
 
 export interface OrderConfig {
   live: boolean;
@@ -20,7 +21,7 @@ const num = (v: string | undefined, d: number) => {
 
 export function orderConfig(env: Record<string, string | undefined> = process.env): OrderConfig {
   return {
-    live: env.ORDERS_LIVE === 'true',
+    live: isLive('ORDERS_LIVE', env),
     minUsd: 2, // SODAX minimum (venues/sodax MIN_ORDER_USD)
     maxUsd: Math.min(num(env.ORDERS_MAX_USD, 25), 100),
     dailyCapUsd: num(env.ORDERS_DAILY_CAP_USD, 100),
