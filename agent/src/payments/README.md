@@ -5,8 +5,8 @@ x402 paywall (`paid()` in `middleware.ts`) driven by the rail list in `options.t
 
 | Rail | Network (CAIP-2) | Facilitator | On when |
 |---|---|---|---|
-| Hedera USDC | `hedera:mainnet` / `hedera:testnet` | Blocky402 (no key) | `X402_PAYTO_HEDERA_ACCOUNT` set |
-| Hedera HBAR | same | Blocky402 | `X402_PAYTO_HEDERA_ACCOUNT` set |
+| Hedera USDC | `hedera:mainnet` / `hedera:testnet` | Blocky402 (no key) | `X402_PAYTO_HEDERA_ACCOUNT`, else the agent's `HEDERA_ACCOUNT_ID` |
+| Hedera HBAR | same | Blocky402 | same |
 | Base USDC | `eip155:8453` | Coinbase CDP (`https://api.cdp.coinbase.com/platform/v2/x402`) | `CDP_API_KEY_ID` + `CDP_API_KEY_SECRET` + `X402_PAYTO_EVM_ADDRESS` set |
 | Base Sepolia USDC (testnet) | `eip155:84532` | `https://x402.org/facilitator` (no key) | `HEDERA_NETWORK=testnet` + `X402_PAYTO_EVM_ADDRESS` |
 
