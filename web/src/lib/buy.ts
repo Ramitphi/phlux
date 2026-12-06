@@ -13,6 +13,95 @@ import {
 import { VAULT_CHAINS, factoryFor, getChain, type ChainKey } from '@phlux/config';
 import type { BuyRequest, BuyResponse } from './one-click';
 
+// EIP-3009 transferWithAuthorization (WP-53): the owner signs "move X USDC from me to my vault";
+// the agent only submits it. No spending permission (no approve/permit spender) is ever granted.
+// Base USDC domain verified on-chain: name "USD Coin", version "2"
+// (https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913#readProxyContract).
+export const USDC_3009_DOMAIN = { name: 'USD Coin', version: '2' } as const;
+export const AUTH_TTL_SEC = 30 * 60;
+
+/** The signed transfer as sent to POST /v1/buy (`authorization`; bigints as decimal strings). */
+export interface TransferAuthorization {
+  token: Address;
+  from: Address;
+  to: Address;
+  value: string;
+  validAfter: string;
+  validBefore: string;
+  nonce: Hex;
+  signature: Hex;
+}
+
+/** 0x + 32 random bytes (EIP-3009 nonces are random bytes32, not sequential). */
+export function authNonce(bytes?: Uint8Array): Hex {
+  const b = bytes ?? crypto.getRandomValues(new Uint8Array(32));
+  if (b.length !== 32) throw new Error('EIP-3009 nonce must be 32 bytes');
+  return `0x${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** USDC to move into the vault: notional minus what it already holds, floored at 0. */
+export const fundingValue = (need: bigint, vaultBalance: bigint | null | undefined): bigint =>
+  vaultBalance == null ? need : vaultBalance >= need ? 0n : need - vaultBalance;
+
+/** EIP-712 typed data for USDC `transferWithAuthorization(from, to=vault, value, …)` on `chain`. */
+export function transferAuthTypedData(a: {
+  from: Address;
+  to: Address;
+  value: bigint;
+  nowMs: number;
+  nonce: Hex;
+  chain?: ChainKey;
+}) {
+  const c = getChain(a.chain ?? 'base');
+  if (!c.cash || c.chainId == null) throw new Error(`${c.key} has no cash token`);
+  return {
+    domain: {
+      ...USDC_3009_DOMAIN,
+      chainId: c.chainId,
+      verifyingContract: getAddress(c.cash.address),
+    },
+    types: {
+      TransferWithAuthorization: [
+        { name: 'from', type: 'address' },
+        { name: 'to', type: 'address' },
+        { name: 'value', type: 'uint256' },
+        { name: 'validAfter', type: 'uint256' },
+        { name: 'validBefore', type: 'uint256' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'TransferWithAuthorization' as const,
+    message: {
+      from: getAddress(a.from),
+      to: getAddress(a.to),
+      value: a.value,
+      validAfter: 0n,
+      validBefore: BigInt(Math.floor(a.nowMs / 1000) + AUTH_TTL_SEC),
+      nonce: a.nonce,
+    },
+  };
+}
+
+export function authorizationPayload(
+  td: ReturnType<typeof transferAuthTypedData>,
+  signature: Hex,
+): TransferAuthorization {
+  const m = td.message;
+  return {
+    token: td.domain.verifyingContract,
+    from: m.from,
+    to: m.to,
+    value: m.value.toString(),
+    validAfter: m.validAfter.toString(),
+    validBefore: m.validBefore.toString(),
+    nonce: m.nonce,
+    signature,
+  };
+}
+
+/** 0x2382…7F77 */
+export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
 export type AccountAction = 'open' | 'intent';
 
 /** EIP-191 signature by `owner` over `message` (agent/src/accounts/auth.ts `OwnerAuth`). */
@@ -28,7 +117,7 @@ export interface Account {
   vault: Address | null;
   deployed: Partial<Record<ChainKey, boolean>>;
   ens?: string;
-  /** Agent address (WP-43): the USDC permit spender for one-click Buy. */
+  /** Agent address (WP-43): the vault's agent. */
   agent?: Address;
 }
 
@@ -121,9 +210,7 @@ export function pickOpenTx(res: unknown, chain: ChainKey): UnsignedTx | null {
         isTx(t) &&
         (t as UnsignedTx).chain === chain &&
         (t as { status?: string }).status !== 'exists',
-    ) as
-      | UnsignedTx
-      | undefined;
+    ) as UnsignedTx | undefined;
     if (hit) return { ...hit, chainId: hit.chainId ?? getChain(chain).chainId! };
   }
   return null;
@@ -276,7 +363,11 @@ export function resultCopy(exec: unknown, chain?: ChainKey): ResultCopy {
         lines: [str(e.message) ?? ''].filter(Boolean),
       };
     case 'failed':
-      return { tone: 'bad', title: 'Execution failed', lines: [str(e.message) ?? ''].filter(Boolean) };
+      return {
+        tone: 'bad',
+        title: 'Execution failed',
+        lines: [str(e.message) ?? ''].filter(Boolean),
+      };
     default:
       return {
         tone: 'bad',
@@ -286,10 +377,18 @@ export function resultCopy(exec: unknown, chain?: ChainKey): ResultCopy {
   }
 }
 
+const OLD_AGENT =
+  'This agent does not accept signed USDC transfers to your vault yet (it needs an update). Nothing was moved.';
+
 /** Agent API error body → readable sentence (accounts route codes). */
 export function buyErrorMessage(status: number, body: Record<string, unknown>): string {
   const msg = str(body.message);
   switch (body.error) {
+    case 'unauthorized':
+      // An agent without WP-52 strips `authorization` and asks for a permit: never fall back to one.
+      return /permit/i.test(msg ?? '')
+        ? OLD_AGENT
+        : (msg ?? 'The agent did not accept the signature.');
     case 'expired':
       return 'Signature expired (older than 5 minutes). Try again.';
     case 'replayed':
@@ -300,6 +399,7 @@ export function buyErrorMessage(status: number, body: Record<string, unknown>): 
     case 'not_owner':
       return msg ?? 'The signature is for a different wallet.';
     case 'invalid_body':
+      if (/authori[sz]ation/i.test(msg ?? JSON.stringify(body.issues ?? ''))) return OLD_AGENT;
       return 'The request was rejected as invalid.';
     case 'unknown_asset':
     case 'no_asset':
@@ -358,7 +458,8 @@ export function createBuyClient(baseUrl = '', fetchImpl: typeof fetch = (...a) =
         side: 'buy',
       }),
     /** One-click Buy (WP-43): vault + ENS + fund + trade in one call. */
-    buy: (body: BuyRequest) => post<BuyResponse>('/v1/buy', body),
+    buy: (body: BuyRequest & { authorization?: TransferAuthorization }) =>
+      post<BuyResponse>('/v1/buy', body),
   };
 }
 
