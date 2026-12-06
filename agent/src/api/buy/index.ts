@@ -33,7 +33,10 @@ import { normalizedEnv } from '../../buy/keys';
 import { buyStatus } from '../../buy/status';
 import { tradeExecutor } from '../accounts/execute';
 import { baseUrlFor } from '../agents';
-import { bridgeCash, liveSchedulerDeps } from '../../scheduler/live';
+// scheduler/live is imported lazily: it pulls in ../registry, and a static import here closes an
+// import cycle (registry.generated → api/agent-buy → api/buy → scheduler/live → registry) that
+// leaves modules uninitialized at startup.
+const schedulerLive = () => import('../../scheduler/live');
 import { paid, type PaidConfig } from '../../payments/middleware';
 
 const hex32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
@@ -145,8 +148,10 @@ export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
       pipeline: defaultDeps(),
       execute: tradeExecutor((req) => executeTrade(req, { env: e })),
       baseUrl,
-      bridge: (p) => bridgeCash(p, e),
-      publishPending: (rec) => liveSchedulerDeps(e).publish(rec),
+      bridge: async (p) => (await schedulerLive()).bridgeCash(p, e),
+      publishPending: async (rec) => {
+        await (await schedulerLive()).liveSchedulerDeps(e).publish(rec);
+      },
     };
   };
   const app = new Hono();
@@ -162,13 +167,18 @@ export function createBuyApp(opts: BuyRouteOptions = {}): Hono {
     if (!parsed.success) return c.json({ error: 'invalid_body', issues: parsed.error.issues }, 400);
     await next();
   };
-  const paywall: MiddlewareHandler = opts.payment
-    ? (paid({
-        priceUsd: () => agentBuyPriceUsd(env()),
-        description: 'Phlux fund manager: buy a tokenized stock into your vault (one-click buy)',
-        ...opts.payment,
-      }) as unknown as MiddlewareHandler)
-    : async (_c, next) => next();
+  // Built on the first request, not at module load: /v1/agent/buy creates this app while the plugin
+  // registry is still loading, and the payments module may not be initialized yet (import cycle).
+  let pw: MiddlewareHandler | undefined;
+  const paywall: MiddlewareHandler = async (c, next) => {
+    if (!opts.payment) return next();
+    pw ??= paid({
+      priceUsd: () => agentBuyPriceUsd(env()),
+      description: 'Phlux fund manager: buy a tokenized stock into your vault (one-click buy)',
+      ...opts.payment,
+    }) as unknown as MiddlewareHandler;
+    return pw(c, next);
+  };
 
   app.post('/', validate, paywall, async (c) => {
     const parsed = buyBody.safeParse(await c.req.json().catch(() => null));
