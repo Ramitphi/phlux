@@ -19,7 +19,7 @@ Vercel installs from the repo root (pnpm workspace) when Root Directory is a sub
    `src/{venues,reference,api}/*`). Adding a plugin is still just adding a folder.
 2. bundles `src/vercel.ts` with esbuild (including `@phlux/config`) into one ESM file.
 3. writes [Build Output API v3](https://vercel.com/docs/build-output-api/v3) to `agent/.vercel/output`:
-   one function, Node.js runtime `nodejs22.x`, `maxDuration` 30 s, every path routed to the Hono app.
+   one function, Node.js runtime `nodejs22.x`, `maxDuration` 60 s (the Hobby cap), every path routed to the Hono app.
 
 Vercel's own Node builder is not used. It keeps extensionless ESM imports, which crash at runtime.
 
