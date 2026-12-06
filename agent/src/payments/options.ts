@@ -97,8 +97,12 @@ export const PAYMENT_OPTIONS: readonly PaymentOption[] = paymentOptions(env().HE
 export const enabledOptions = (opts: readonly PaymentOption[] = PAYMENT_OPTIONS) =>
   opts.filter((o) => o.enabled);
 
-/** Hedera account that receives payments; undefined = Hedera rails not configured. */
-export const payToHedera = (): string | undefined => env().X402_PAYTO_HEDERA_ACCOUNT;
+/**
+ * Hedera account that receives payments: `X402_PAYTO_HEDERA_ACCOUNT`, else the agent's own
+ * `HEDERA_ACCOUNT_ID` (x402 is live with no extra setting). Undefined = Hedera rails not configured.
+ */
+export const payToHedera = (): string | undefined =>
+  env().X402_PAYTO_HEDERA_ACCOUNT ?? env().HEDERA_ACCOUNT_ID;
 
 /** Receive address for a rail. */
 export const payToFor = (opt: PaymentOption): string | undefined =>
