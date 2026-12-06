@@ -71,9 +71,10 @@ export const buyBody = z.object({
     .partial({ token: true, nonce: true, signature: true })
     .refine(hasSig, { message: 'permit needs signature or v, r, s' })
     .optional(),
-  // EIP-3009 TransferWithAuthorization (USDC domain { 'USD Coin', '2', 8453, USDC }), to = the vault.
+  // EIP-3009 TransferWithAuthorization on `chain`'s cash token (domains: buy/domains.ts), to = the vault.
   authorization: z
     .object({
+      chainId: z.number().int().positive().optional(),
       token: addr,
       from: addr,
       to: addr,

@@ -138,7 +138,7 @@ export async function authenticate(req: BuyRequest, deps: BuyDeps): Promise<Addr
   const now = (deps.now ?? Date.now)();
   if (req.authorization) {
     try {
-      return await verifyAuthorization(req.authorization, { chain: req.chain, rpc: deps.rpc });
+      return await verifyAuthorization(req.authorization, { chain: req.chain });
     } catch (e) {
       if (e instanceof AuthorizationError)
         throw new BuyError(
@@ -401,6 +401,9 @@ function noTradeReason(p: PipelineResponse, row: RankedRow | undefined, chain: B
   return row ? null : `no live quote on ${chain}`;
 }
 
+/** ~0 native balance: below this the agent cannot submit transferWithAuthorization (≈ a few txs on an L2). */
+const MIN_AGENT_GAS_WEI = 10n ** 12n;
+
 /** EIP-3009 checks (all 400, nothing sent): recipient, validity window, nonce unused. */
 async function checkAuthorization(
   a: Authorization,
@@ -438,6 +441,17 @@ async function checkAuthorization(
       'this transfer authorization was already used; sign again',
       400,
     );
+  // The agent pays the submit gas on req.chain: refuse before createVault/ENS when it has ~none.
+  const agent = readKey(deps.env.AGENT_PRIVATE_KEY);
+  if (isLive('EXECUTE_LIVE', deps.env) && agent.address) {
+    const gas = await deps.rpc.getBalance(req.chain, agent.address).catch(() => null);
+    if (gas !== null && gas < MIN_AGENT_GAS_WEI)
+      throw new BuyError(
+        'agent_no_gas',
+        `the Phlux agent has no gas on ${req.chain}; try again later. Nothing was moved.`,
+        503,
+      );
+  }
 }
 
 /**

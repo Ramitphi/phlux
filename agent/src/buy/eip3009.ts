@@ -1,4 +1,5 @@
-// EIP-3009 transferWithAuthorization for the cash token (Base USDC = FiatTokenV2_2). The owner signs
+// EIP-3009 transferWithAuthorization for the chain's cash token (Base/Arbitrum USDC, Robinhood USDG;
+// domains in ./domains.ts). The owner signs
 // "transfer `value` from me TO my vault"; the agent only submits it, so it never holds an allowance.
 // Spec: https://eips.ethereum.org/EIPS/eip-3009 · FiatTokenV2_2 implements it (verified on Base).
 import {
@@ -12,11 +13,12 @@ import {
   type Hex,
 } from 'viem';
 import type { ChainKey } from '@phlux/config';
-import type { BuyChain } from './chain';
-import { cashToken, permitDomain } from './permit';
+import { cashDomain } from './domains';
 
 /** POST /v1/buy `authorization` (the web, WP-53, codes against this shape). */
 export interface Authorization {
+  /** Optional; when present it must be `req.chain`'s chain id. */
+  chainId?: number;
   token: Address;
   from: Address;
   to: Address;
@@ -50,7 +52,7 @@ const TYPES = {
 
 export class AuthorizationError extends Error {
   constructor(
-    readonly code: 'wrong_token' | 'bad_signature' | 'no_permit_token',
+    readonly code: 'wrong_token' | 'wrong_chain' | 'bad_signature' | 'unsupported_chain',
     message: string,
   ) {
     super(message);
@@ -67,18 +69,22 @@ function signatureOf(a: Authorization): Hex {
 /** Checks the token and the EIP-712 signature (it must recover `from`). Returns the owner (`from`). */
 export async function verifyAuthorization(
   a: Authorization,
-  opts: { chain: ChainKey; rpc: BuyChain },
+  opts: { chain: ChainKey },
 ): Promise<Address> {
-  const token = cashToken(opts.chain).address;
-  if (getAddress(a.token) !== getAddress(token))
+  const domain = cashDomain(opts.chain);
+  if (!domain)
+    throw new AuthorizationError('unsupported_chain', `no EIP-3009 cash token on ${opts.chain}`);
+  // Cross-chain funding (sign on A, trade on B) needs a bridge: out of scope, so refuse up front.
+  if (a.chainId !== undefined && a.chainId !== domain.chainId)
+    throw new AuthorizationError(
+      'wrong_chain',
+      `authorization is for chain ${a.chainId}, the buy is on ${opts.chain} (${domain.chainId}); sign on ${opts.chain}`,
+    );
+  if (getAddress(a.token) !== getAddress(domain.verifyingContract))
     throw new AuthorizationError(
       'wrong_token',
-      `authorization token must be ${token} on ${opts.chain}`,
+      `authorization token must be ${domain.verifyingContract} on ${opts.chain}`,
     );
-  // Domain read from the token (cached): Base USDC = { name: 'USD Coin', version: '2', 8453, USDC }.
-  const domain = await permitDomain(opts.chain, opts.rpc).catch((e: unknown) => {
-    throw new AuthorizationError('no_permit_token', e instanceof Error ? e.message : String(e));
-  });
   const ok = await verifyTypedData({
     address: a.from,
     domain,
