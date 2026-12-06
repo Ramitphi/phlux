@@ -1,12 +1,13 @@
 'use client';
 
-// One-click Buy (WP-44, agent WP-43): ONE button, ONE wallet signature. If the vault on Base is
-// short of cash the wallet signs a USDC permit (spender = the agent, value = shortfall); otherwise an
-// OwnerAuth `intent`. Then POST /v1/buy: the agent creates the vault, names it, funds it and trades.
+// One-click Buy (WP-44, agent WP-43; WP-53): ONE button, ONE wallet signature. If the vault on Base
+// is short of cash the wallet signs an EIP-3009 transfer of the shortfall FROM the owner TO their own
+// vault (no spender, no allowance); otherwise an OwnerAuth `intent`. Then POST /v1/buy: the agent
+// creates the vault, names it, submits the signed transfer and trades.
 // The user's wallet only signs; this component never holds a key or broadcasts.
 import Link from 'next/link';
 import { useState } from 'react';
-import { getAddress, isAddress, parseAbi } from 'viem';
+import { getAddress, parseAbi } from 'viem';
 import {
   useAccount,
   useConnect,
@@ -16,31 +17,25 @@ import {
   useSwitchChain,
 } from 'wagmi';
 import { getChain, type ChainKey } from '@phlux/config';
-import { buyApi, cashUnits, ownerAuthMessage, randomNonce } from '@/lib/buy';
 import {
-  BUY_CHAIN,
-  buildBuyBody,
-  buyStepRows,
-  permitDeadline,
-  permitPayload,
-  permitTypedData,
-  rowIcon,
-  shortfall,
-  type StepRow,
-} from '@/lib/one-click';
+  authNonce,
+  authorizationPayload,
+  buyApi,
+  cashUnits,
+  fundingValue,
+  ownerAuthMessage,
+  randomNonce,
+  shortAddr,
+  transferAuthTypedData,
+} from '@/lib/buy';
+import { BUY_CHAIN, buildBuyBody, buyStepRows, rowIcon, type StepRow } from '@/lib/one-click';
 import { ProfileHandleField, saveHandle, useAgentHandle } from './ProfileHandleField';
 
 const BTN =
   'w-full border border-line bg-accent px-4 py-2 font-semibold text-ink disabled:opacity-40';
 const ROW_TONE = { ok: 'text-accent-ink', neutral: 'text-muted', bad: 'text-reject' };
-const USDC_ABI = parseAbi([
-  'function balanceOf(address) view returns (uint256)',
-  'function nonces(address) view returns (uint256)',
-  'function name() view returns (string)',
-  'function version() view returns (string)',
-]);
-// Fallback only, if GET /v1/accounts does not return `agent` yet.
-const AGENT_ENV = process.env.NEXT_PUBLIC_PHLUX_AGENT_ADDRESS ?? '';
+const USDC_ABI = parseAbi(['function balanceOf(address) view returns (uint256)']);
+const usdFmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 const walletErr = (e: unknown) => {
   const x = e as { shortMessage?: string; message?: string };
@@ -63,6 +58,7 @@ export function BuyPanel(p: {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [rows, setRows] = useState<StepRow[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const h = useAgentHandle(address);
   const handle = h.handle;
 
@@ -97,30 +93,30 @@ export function BuyPanel(p: {
             args: [acct.vault],
           })
         : 0n;
-      const short = shortfall(balance, need);
+      const short = fundingValue(need, balance);
+      const shortUsd = Number(short) / 10 ** cfg.cash!.decimals;
       let body;
       if (short > 0n) {
-        const agent = acct.agent ?? (isAddress(AGENT_ENV) ? AGENT_ENV : null);
-        if (!agent) throw new Error('The agent did not say which address may move your USDC.');
-        const [nonce, name, version] = await Promise.all([
-          pub.readContract({ address: usdc, abi: USDC_ABI, functionName: 'nonces', args: [owner] }),
-          pub.readContract({ address: usdc, abi: USDC_ABI, functionName: 'name' }),
-          pub.readContract({ address: usdc, abi: USDC_ABI, functionName: 'version' }),
-        ]);
-        const td = permitTypedData({
-          owner,
-          spender: getAddress(agent),
+        if (!acct.vault) throw new Error('The agent did not return your vault address.');
+        const vault = getAddress(acct.vault);
+        const td = transferAuthTypedData({
+          from: owner,
+          to: vault,
           value: short,
-          nonce,
-          deadline: permitDeadline(Date.now()),
-          name,
-          version,
+          nowMs: Date.now(),
+          nonce: authNonce(),
         });
         // Wallets refuse typed data whose domain chainId differs from the active chain.
         if (walletChain !== cfg.chainId) await switchChainAsync({ chainId: cfg.chainId! });
-        setBusy('Sign once in your wallet (USDC permit)…');
+        setNote(
+          `Sign to move $${usdFmt(shortUsd)} ${cfg.cash!.symbol} into your Phlux vault ${shortAddr(vault)}, a contract only you control. No spending permission is granted; the agent just delivers your signed transfer.`,
+        );
+        setBusy('Sign once in your wallet…');
         const signature = await signTypedDataAsync(td);
-        body = buildBuyBody({ ...p, handle, permit: permitPayload(td, signature) });
+        body = {
+          ...buildBuyBody({ ...p, handle }),
+          authorization: authorizationPayload(td, signature),
+        };
       } else {
         setBusy('Sign once in your wallet…');
         const message = ownerAuthMessage({
@@ -133,21 +129,27 @@ export function BuyPanel(p: {
         body = buildBuyBody({ ...p, handle, auth });
       }
       setBusy('The agent is setting up and buying…');
+      setNote(null);
       const res = await buyApi.buy(body);
-      const shortUsd = Number(short) / 10 ** cfg.cash!.decimals;
       const ensOk = res.steps.ens?.status === 'done' || res.steps.ens?.status === 'sent';
       if (ensOk) saveHandle(owner, handle);
       setRows(
         buyStepRows(res, p.notionalUsd, shortUsd || undefined).map((r) =>
           r.key === 'ens' && (ensOk || h.existing)
             ? { ...r, link: { href: `/${handle}`, label: 'Agent profile' } }
-            : r,
+            : r.key === 'fund' && r.tone === 'ok'
+              ? {
+                  ...r,
+                  title: `Moved $${usdFmt(shortUsd || p.notionalUsd)} ${cfg.cash!.symbol} to your vault`,
+                }
+              : r,
         ),
       );
     } catch (e) {
       setErr(walletErr(e));
     } finally {
       setBusy(null);
+      setNote(null);
     }
   }
 
@@ -158,6 +160,11 @@ export function BuyPanel(p: {
         Best quote: {p.venue} · {getChain(p.winner).name}. One signature: the agent sets up your
         vault on {cfg.name}, moves in any missing {cfg.cash!.symbol}, and buys.
       </p>
+      {note && (
+        <p role="status" className="border border-line p-3 text-sm">
+          {note}
+        </p>
+      )}
       <button className={BTN} disabled={!!busy || !h.ok} onClick={buy}>
         {busy ?? `Buy $${p.notionalUsd} of ${p.asset}`}
       </button>
