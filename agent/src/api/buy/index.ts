@@ -1,6 +1,7 @@
 // One-click buy (WP-43):
-//   POST /v1/buy         {asset, side:'buy', notionalUsd, chain?, handle?, permit?, auth?, dryRun?}
-//                        → vault (admin key) → ENS (agent key) → fund (permit + transferFrom) → trade
+//   POST /v1/buy         {asset, side:'buy', notionalUsd, chain?, handle?, authorization?, permit?, auth?, dryRun?}
+//                        → vault (admin key) → ENS (agent key) → fund (EIP-3009 transfer to the vault,
+//                          or permit + transferFrom) → trade
 //   GET  /v1/buy/status  keys/gates/balances, no secrets
 // Live gates: VAULTS_LIVE, ENS_REGISTER_LIVE, EXECUTE_LIVE: ON by default, "false" turns one off (src/live.ts).
 import { Hono } from 'hono';
@@ -36,6 +37,10 @@ const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const uint = z
   .union([z.string().regex(/^\d{1,78}$/), z.number().int().nonnegative()])
   .transform(String);
+const sig65 = z.string().regex(/^0x[0-9a-fA-F]{130}$/, '65-byte hex signature');
+const splitSig = { v: z.number().int().optional(), r: hex32.optional(), s: hex32.optional() };
+const hasSig = (p: { signature?: string; v?: number; r?: string; s?: string }) =>
+  !!p.signature || (p.v !== undefined && !!p.r && !!p.s);
 
 export const buyBody = z.object({
   asset: z
@@ -60,15 +65,26 @@ export const buyBody = z.object({
       value: uint,
       nonce: uint,
       deadline: uint,
-      signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, '65-byte hex signature'),
-      v: z.number().int().optional(),
-      r: hex32.optional(),
-      s: hex32.optional(),
+      signature: sig65,
+      ...splitSig,
     })
     .partial({ token: true, nonce: true, signature: true })
-    .refine((p) => !!p.signature || (p.v !== undefined && !!p.r && !!p.s), {
-      message: 'permit needs signature or v, r, s',
+    .refine(hasSig, { message: 'permit needs signature or v, r, s' })
+    .optional(),
+  // EIP-3009 TransferWithAuthorization (USDC domain { 'USD Coin', '2', 8453, USDC }), to = the vault.
+  authorization: z
+    .object({
+      token: addr,
+      from: addr,
+      to: addr,
+      value: uint,
+      validAfter: uint,
+      validBefore: uint,
+      nonce: hex32,
+      signature: sig65.optional(),
+      ...splitSig,
     })
+    .refine(hasSig, { message: 'authorization needs signature or v, r, s' })
     .optional(),
   auth: z
     .object({

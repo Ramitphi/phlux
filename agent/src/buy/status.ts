@@ -18,6 +18,8 @@ export interface BuyStatus {
     factoryAdmin?: Address | null;
   };
   live: { vaults: boolean; ens: boolean; execute: boolean };
+  /** Accepted funding signatures, preferred first (WP-52). */
+  funding: readonly ['eip3009', 'permit'];
   balances: {
     adminBaseEth: string | null;
     agentBaseEth: string | null;
@@ -59,6 +61,7 @@ export async function buyStatus(
       ens: isLive('ENS_REGISTER_LIVE', env),
       execute: isLive('EXECUTE_LIVE', env),
     },
+    funding: ['eip3009', 'permit'] as const,
     balances: { adminBaseEth, agentBaseEth, agentEthereumEth },
   };
 }
