@@ -14,7 +14,7 @@ const OUT = join(ROOT, '.vercel', 'output');
 const FUNC = join(OUT, 'functions', 'index.func');
 
 /** Function settings (seconds). Hobby plans cap maxDuration at 60. */
-export const MAX_DURATION = 30;
+export const MAX_DURATION = 60;
 
 export async function vercelBuild(): Promise<string> {
   generateRegistry(join(ROOT, 'src'));
