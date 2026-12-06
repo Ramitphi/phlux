@@ -3,14 +3,15 @@
 The user connects a wallet, picks a trade and clicks **Buy**. They sign **once** and pay **no gas**. Everything else runs on the server.
 
 ```
-POST /v1/buy { asset, side:'buy', notionalUsd, chain?: 'base'|'robinhood' (default base), handle?, permit?, auth?, dryRun? }
-GET  /v1/buy/status   (free, no secrets)
+POST /v1/buy { asset, side:'buy', notionalUsd, chain?: 'base'|'robinhood' (default base), handle?, authorization?, permit?, auth?, dryRun? }
+GET  /v1/buy/status   (free, no secrets; `funding: ['eip3009','permit']`)
 GET  /v1/accounts/:owner  → now also returns `agent` (the permit spender)
 ```
 
 ## The one signature
 
-- **`permit`**: an EIP-2612 permit on the chain’s cash token, in the web’s shape (web PR #60): `{ token?, owner, spender: agent, value, nonce?, deadline, signature }`, where `value`, `nonce` and `deadline` are decimal strings and `signature` is 65-byte hex. Split `v, r, s` is also accepted in place of `signature`. The server checks the permit off-chain with viem `verifyTypedData`, reading the token’s EIP-712 domain (`name()`, `version()`) from the contract (cached per chain) and the current `nonces(owner)`. If `token` is present it must be the chain’s cash token (`400 permit_wrong_token`). If `nonce` is present it must equal the on-chain nonce (`400 permit_nonce_mismatch`). The owner is the permit signer. Base USDC (FiatTokenV2_2) supports permit; Robinhood’s USDG has not been checked (`401 permit_no_permit_token` if it has no domain).
+- **`authorization`** (preferred, WP-52): an EIP-3009 `TransferWithAuthorization` on Base USDC (FiatTokenV2_2): "move `value` USDC from me **to my vault**". Shape: `{ token, from, to, value, validAfter, validBefore, nonce, signature }`, with hex addresses, decimal-string `value`/`validAfter`/`validBefore`, a 0x 32-byte `nonce`, and a 65-byte `signature` (or `v, r, s`). The EIP-712 domain is `{ name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: USDC }`, read from the token. The owner is `from` (the signature must recover to it: `401 authorization_bad_signature`; another token gives `400 authorization_wrong_token`). The agent never gets an allowance: it just submits `transferWithAuthorization(...)` and the cash lands directly in the vault contract. Checks run before any on-chain write, all `400`: `wrong_recipient` (`to` ≠ the owner's predicted vault), `authorization_expired` (`validBefore` ≤ now + 60 s or `validAfter` > now), `authorization_used` (`authorizationState(from, nonce)`), `authorization_too_small` (`value` < notional − vault USDC), `insufficient_funds` (wallet < `value`). If both `authorization` and `permit` are sent, `authorization` wins.
+- **`permit`** (legacy, still accepted): an EIP-2612 permit on the chain’s cash token, in the web’s shape (web PR #60): `{ token?, owner, spender: agent, value, nonce?, deadline, signature }`, where `value`, `nonce` and `deadline` are decimal strings and `signature` is 65-byte hex. Split `v, r, s` is also accepted in place of `signature`. The server checks the permit off-chain with viem `verifyTypedData`, reading the token’s EIP-712 domain (`name()`, `version()`) from the contract (cached per chain) and the current `nonces(owner)`. If `token` is present it must be the chain’s cash token (`400 permit_wrong_token`). If `nonce` is present it must equal the on-chain nonce (`400 permit_nonce_mismatch`). The owner is the permit signer. Base USDC (FiatTokenV2_2) supports permit; Robinhood’s USDG has not been checked (`401 permit_no_permit_token` if it has no domain).
 - **`auth`**: an OwnerAuth for action `intent`. Use it when the vault already holds enough cash.
 - Neither one gives `401 unauthorized`.
 
@@ -26,7 +27,7 @@ Every step returns `{ status: done|sent|skipped|dry-run|error, message?, txHash?
 
 | vault | If `predictVault(owner)` has no code on `chain`, call `factory.createVault(owner, agent)`. The factory allows the owner or the admin.                                                                                                                             | `FACTORY_ADMIN_PRIVATE_KEY`           | `VAULTS_LIVE=true`                                |
 | ens   | One name per owner: if the owner already has one (`findNameByOwner`, resolver logs), → `done` with that name and `handle` is ignored. Else register `<handle>.phluxtrade.eth`. The default handle is `p` + the first 8 hex of the owner address. Records: base/robinhood/arbitrum → vault, ethereum → owner. Already the owner's name → `done`; taken → `skipped`. Gas guard: 1 per owner per day and `ENS_MAX_REGISTRATIONS_PER_DAY` (in memory). | `AGENT_PRIVATE_KEY` (Ethereum mainnet) | `ENS_REGISTER_LIVE=true`                          |
-| fund  | If vault cash < notional: `permit(...)` (skipped when the allowance already covers it), then `transferFrom(owner, vault, shortfall)`. Without a permit, a shortfall is a hard error.                                                                               | `AGENT_PRIVATE_KEY`                   | `EXECUTE_LIVE=true`, and the vault must be deployed |
+| fund  | If vault cash < notional: with `authorization`, one `transferWithAuthorization(from, vault, value, …, v, r, s)` (moves exactly `value`). With `permit`: `permit(...)` (skipped when the allowance already covers it), then `transferFrom(owner, vault, shortfall)`. Without a permit, a shortfall is a hard error.                                                                               | `AGENT_PRIVATE_KEY`                   | `EXECUTE_LIVE=true`, and the vault must be deployed |
 | trade | The WP-17 executor on the preflight's row for `chain` (it re-quotes for the vault). Runs only when the vault exists; the preflight already required `execute`.                                                                                                  | `AGENT_PRIVATE_KEY`                   | `EXECUTE_LIVE=true` (`dryRun` defaults to `!EXECUTE_LIVE`, so the server switch decides; `dryRun:true` still simulates) |
 
 Response: `{ owner, vault, chain, steps: { vault, ens, fund, trade }, decision, reasons }`.
@@ -49,4 +50,5 @@ Gas is paid by the agent and admin keys: about $0.15 for a first buy on Base, pl
 ## Trade-offs
 
 - The ENS limiter and the OwnerAuth nonce store are in memory, per instance. A shared store (KV/Redis) is a follow-up.
+- EIP-3009 moves exactly the signed `value` (≥ the shortfall), so the web should sign for the shortfall. A failed `createVault` never submits the authorization; it stays unused, and the user can retry with it until `validBefore`.
 - The permit nonce is read when the permit is verified. If the owner sends another permit in between, the funding call reverts and the fund step returns `error`.
