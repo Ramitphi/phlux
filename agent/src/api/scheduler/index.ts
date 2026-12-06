@@ -7,6 +7,18 @@ import type { ApiRoute } from '../../types.local';
 import { tokenMatches } from '../admin';
 import { runScheduler, schedulerConfig, type SchedulerDeps } from '../../scheduler';
 import { liveSchedulerDeps } from '../../scheduler/live';
+import {
+  ensureHederaPosition,
+  mirrorBalance,
+  type HederaPositionDeps,
+} from '../../scheduler/hedera-position';
+import { liveActionDeps } from '../../orders/hedera-action-live';
+
+const liveHederaDeps: HederaPositionDeps = {
+  balance: mirrorBalance,
+  action: liveActionDeps,
+  now: () => new Date(),
+};
 
 type Vars = Record<string, string | undefined>;
 
@@ -21,6 +33,7 @@ const body = z.object({
 export interface SchedulerRouteOptions {
   env?: () => Vars;
   deps?: (env: Vars) => SchedulerDeps;
+  hedera?: HederaPositionDeps;
 }
 
 export function createSchedulerApp(opts: SchedulerRouteOptions = {}): Hono {
@@ -50,7 +63,16 @@ export function createSchedulerApp(opts: SchedulerRouteOptions = {}): Hono {
     try {
       const cfg = schedulerConfig(vars, parsed.data.dryRun === true);
       const vault = parsed.data.vault ? getAddress(parsed.data.vault) : undefined;
-      return c.json(await runScheduler(cfg, makeDeps(vars), vault));
+      const summary = await runScheduler(cfg, makeDeps(vars), vault);
+      // The fund manager's own Hedera position (once): skipped on dry runs and single-vault runs.
+      const hedera =
+        cfg.live && !vault
+          ? await ensureHederaPosition(vars, opts.hedera ?? liveHederaDeps).catch((e: Error) => ({
+              status: 'failed' as const,
+              error: e.message,
+            }))
+          : { status: 'skipped' as const, reason: cfg.live ? 'single-vault run' : 'dry run' };
+      return c.json({ ...summary, hedera });
     } catch (e) {
       return c.json({ error: 'scheduler_failed', message: (e as Error).message }, 500);
     } finally {
