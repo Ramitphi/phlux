@@ -410,7 +410,7 @@ export default function InvestPage() {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="buy $50 of GOOGL"
+          placeholder="buy $5 of GOOGL"
           className="w-full rounded-md border border-line bg-panel px-3 py-2 outline-none focus:border-muted"
         />
         <button
