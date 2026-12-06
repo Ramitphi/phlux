@@ -156,7 +156,8 @@ export function errorMessage(status: number, body: Record<string, unknown>): str
     case 'invalid_body':
       return 'The request was rejected as invalid. Check the account id and amount.';
   }
-  if (status === 402) return 'Payment required via x402. Live orders are paid per call.';
+  if (status === 402)
+    return 'Hedera orders are paid per call with x402 (HBAR or USDC on Hedera), the way agents use Phlux. To buy for yourself, use Buy above: it goes into your vault.';
   if (status === 429) return 'Rate limited. Wait a few seconds and try again.';
   if (typeof body.error === 'string') return msg ?? `Agent API error: ${body.error}`;
   return `Agent API error (${status}).`;

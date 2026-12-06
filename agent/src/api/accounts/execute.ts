@@ -24,7 +24,7 @@ export function tradeExecutor(run: typeof executeTrade = executeTrade): ExecuteF
         side: req.side,
         notionalUsd: req.notionalUsd,
         slippageBps: DEFAULT_POLICY.maxSlippageBps,
-        dryRun: req.dryRun,
+        dryRun: req.dryRun === true ? true : false,
         policy: DEFAULT_POLICY,
       });
       return r as unknown as Awaited<ReturnType<ExecuteFn>>;

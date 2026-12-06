@@ -240,7 +240,7 @@ export async function tradeIntent(
       side: intent.side,
       notionalUsd: intent.notionalUsd,
       pipeline,
-      dryRun: opts.dryRun !== false,
+      dryRun: opts.dryRun === true,
     });
   return { owner, vault, intent, pipeline, decision: pipeline.decision, execution };
 }

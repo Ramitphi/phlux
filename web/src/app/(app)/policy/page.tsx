@@ -30,7 +30,7 @@ function Switch({ label, on }: { label: string; on: boolean }) {
       <span
         className={`border px-2 py-0.5 font-mono text-xs ${on ? 'border-ink bg-accent text-ink' : 'border-warn bg-warn/10 text-warn'}`}
       >
-        {on ? 'LIVE' : 'OFF (dry run)'}
+        {on ? 'LIVE' : 'OFF'}
       </span>
     </div>
   );

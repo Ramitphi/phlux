@@ -174,7 +174,7 @@ export function createUiApp(opts: UiOptions = {}): Hono {
       defaults: DEFAULT_POLICY,
       previewMaxUsd: PREVIEW_MAX_NOTIONAL_USD,
       live: {
-        orders: env().ORDERS_LIVE?.trim() === 'true',
+        orders: isLive('ORDERS_LIVE', env() as Record<string, string | undefined>),
         ensRegister: isLive('ENS_REGISTER_LIVE', env() as Record<string, string | undefined>),
       },
       hederaNetwork: network(),
