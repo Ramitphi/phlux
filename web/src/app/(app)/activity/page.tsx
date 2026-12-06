@@ -3,8 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ACTIVITY_REFRESH_MS,
-  DECISION_STYLES,
   chosenVenue,
+  decisionBadge,
   entryDate,
   fetchActivity,
   sortEntries,
@@ -27,11 +27,12 @@ function Time({ e }: { e: ActivityEntry }) {
 
 function Decision({ e, m, network }: { e: ActivityEntry; m: DecisionMessage; network: HederaNetwork }) {
   const venue = chosenVenue(m);
+  const badge = decisionBadge(m);
   return (
     <li className="border border-line bg-panel p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`border px-2 py-0.5 text-xs font-medium uppercase ${DECISION_STYLES[m.decision]}`}>
-          {m.decision}
+        <span className={`border px-2 py-0.5 text-xs font-medium uppercase ${badge.style}`}>
+          {badge.label}
         </span>
         {venue && <span className="font-mono text-sm">{venue}</span>}
         <span className="ml-auto">
