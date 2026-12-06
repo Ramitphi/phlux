@@ -13,15 +13,27 @@ import {
 import { VAULT_CHAINS, factoryFor, getChain, type ChainKey } from '@phlux/config';
 import type { BuyRequest, BuyResponse } from './one-click';
 
-// EIP-3009 transferWithAuthorization (WP-53): the owner signs "move X USDC from me to my vault";
+// EIP-3009 transferWithAuthorization (WP-53): the owner signs "move X cash from me to my vault";
 // the agent only submits it. No spending permission (no approve/permit spender) is ever granted.
-// Base USDC domain verified on-chain: name "USD Coin", version "2"
-// (https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913#readProxyContract).
-export const USDC_3009_DOMAIN = { name: 'USD Coin', version: '2' } as const;
+// EIP-712 name/version of each vault chain's cash token (verifyingContract = getChain(k).cash):
+export const CASH_3009_DOMAINS: Partial<Record<ChainKey, { name: string; version: string }>> = {
+  // Base USDC, verified on-chain (name(), version()):
+  // https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913#readProxyContract
+  base: { name: 'USD Coin', version: '2' },
+  // Robinhood Chain USDG (Paxos Global Dollar); the domain separator was verified on-chain to match:
+  // https://robinhoodchain.blockscout.com/token/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
+  robinhood: { name: 'Global Dollar', version: '1' },
+  // Arbitrum native USDC (Circle FiatTokenV2_2):
+  // https://arbiscan.io/token/0xaf88d065e77c8cC2239327C5EDb3A432268e5831#readProxyContract
+  arbitrum: { name: 'USD Coin', version: '2' },
+};
 export const AUTH_TTL_SEC = 30 * 60;
+/** Chains where the wallet can sign a transfer to the vault. */
+export const supports3009 = (k: ChainKey) => !!CASH_3009_DOMAINS[k] && !!getChain(k).cash;
 
 /** The signed transfer as sent to POST /v1/buy (`authorization`; bigints as decimal strings). */
 export interface TransferAuthorization {
+  chainId: number;
   token: Address;
   from: Address;
   to: Address;
@@ -53,10 +65,13 @@ export function transferAuthTypedData(a: {
   chain?: ChainKey;
 }) {
   const c = getChain(a.chain ?? 'base');
-  if (!c.cash || c.chainId == null) throw new Error(`${c.key} has no cash token`);
+  const d = CASH_3009_DOMAINS[c.key];
+  if (!c.cash || c.chainId == null || !d)
+    throw new Error(`${c.name} has no cash token with signed transfers`);
   return {
     domain: {
-      ...USDC_3009_DOMAIN,
+      name: d.name,
+      version: d.version,
       chainId: c.chainId,
       verifyingContract: getAddress(c.cash.address),
     },
@@ -88,6 +103,7 @@ export function authorizationPayload(
 ): TransferAuthorization {
   const m = td.message;
   return {
+    chainId: td.domain.chainId,
     token: td.domain.verifyingContract,
     from: m.from,
     to: m.to,
@@ -101,6 +117,31 @@ export function authorizationPayload(
 
 /** 0x2382…7F77 */
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+const usd2 = (units: bigint, decimals: number) =>
+  Number(formatUnits(units, decimals)).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+/**
+ * When the wallet lacks `chain`'s cash: a plain message, plus the first alternative chain (in
+ * `candidates` order, e.g. the ranked quotes) where the wallet holds at least `need`. No bridging.
+ */
+export function walletShortMessage(a: {
+  chain: ChainKey;
+  have: bigint;
+  need: bigint;
+  walletBalances: Partial<Record<ChainKey, bigint>>;
+  candidates: ChainKey[];
+}): string {
+  const c = getChain(a.chain);
+  const cash = c.cash!;
+  const head = `Best price is on ${c.name}, which uses ${cash.symbol}. You have $${usd2(a.have, cash.decimals)} ${cash.symbol} there and need $${usd2(a.need, cash.decimals)}.`;
+  const alt = a.candidates.find(
+    (k) => k !== a.chain && supports3009(k) && (a.walletBalances[k] ?? 0n) >= a.need,
+  );
+  if (!alt) return head;
+  const ac = getChain(alt);
+  return `${head} You do have ${ac.cash!.symbol} on ${ac.name}; buying there is the cheapest option you can pay for now.`;
+}
 
 export type AccountAction = 'open' | 'intent';
 

@@ -8,6 +8,8 @@ import {
   buyErrorMessage,
   fundingValue,
   shortAddr,
+  supports3009,
+  walletShortMessage,
   transferAuthTypedData,
 } from '@/lib/buy';
 
@@ -69,6 +71,7 @@ describe('EIP-3009 transferWithAuthorization', () => {
     expect(await recoverTypedDataAddress({ ...td, signature: sig })).toBe(acct.address);
     const p = authorizationPayload(td, sig);
     expect(p).toEqual({
+      chainId: 8453,
       token: getChain('base').cash!.address,
       from: acct.address,
       to: getAddress(VAULT),
@@ -103,4 +106,70 @@ describe('old agent errors', () => {
 
 it('shortAddr', () => {
   expect(shortAddr('0x2382000000000000000000000000000000007F77')).toBe('0x2382…7F77');
+});
+
+describe('per-chain cash domains', () => {
+  it('signs USDG on Robinhood Chain with the Global Dollar domain', async () => {
+    const td = transferAuthTypedData({
+      chain: 'robinhood',
+      from: acct.address,
+      to: VAULT,
+      value: 5_000_000n,
+      nowMs: NOW,
+      nonce: authNonce(new Uint8Array(32).fill(1)),
+    });
+    expect(td.domain).toEqual({
+      name: 'Global Dollar',
+      version: '1',
+      chainId: 4663,
+      verifyingContract: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168',
+    });
+    const p = authorizationPayload(td, await acct.signTypedData(td));
+    expect(p).toMatchObject({
+      chainId: 4663,
+      token: td.domain.verifyingContract,
+      to: getAddress(VAULT),
+    });
+  });
+
+  it('uses USD Coin v2 on Arbitrum and refuses chains without a domain', () => {
+    const td = transferAuthTypedData({
+      chain: 'arbitrum',
+      from: acct.address,
+      to: VAULT,
+      value: 1n,
+      nowMs: NOW,
+      nonce: authNonce(),
+    });
+    expect(td.domain).toMatchObject({ name: 'USD Coin', version: '2', chainId: 42161 });
+    expect(supports3009('base') && supports3009('robinhood')).toBe(true);
+    expect(supports3009('ethereum')).toBe(false);
+    expect(() =>
+      transferAuthTypedData({
+        chain: 'ethereum',
+        from: acct.address,
+        to: VAULT,
+        value: 1n,
+        nowMs: NOW,
+        nonce: authNonce(),
+      }),
+    ).toThrow();
+  });
+});
+
+describe('walletShortMessage', () => {
+  const base = { chain: 'robinhood' as const, have: 0n, need: 50_000_000n };
+  it('names the chain, its cash symbol and the balance', () => {
+    expect(walletShortMessage({ ...base, walletBalances: {}, candidates: ['base'] })).toBe(
+      'Best price is on Robinhood Chain, which uses USDG. You have $0 USDG there and need $50.',
+    );
+  });
+  it('suggests the first candidate where the wallet holds enough', () => {
+    const m = walletShortMessage({
+      ...base,
+      walletBalances: { arbitrum: 10n, base: 80_000_000n },
+      candidates: ['arbitrum', 'base'],
+    });
+    expect(m).toMatch(/You do have USDC on Base/);
+  });
 });
