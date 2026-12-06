@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useReadContract } from 'wagmi';
 import { DECISION_STYLES, chosenVenue, txLink, type HederaNetwork } from '@/lib/activity';
@@ -162,8 +163,11 @@ export function VaultActivity({ owner }: { owner: `0x${string}` }) {
   else if (!vault || (events.data && vaultMissing(events.data) && items.length === 0))
     body = (
       <p className="border border-dashed border-line p-6 text-center text-sm text-muted">
-        Vault not created yet. Open one on the Onboard page; its deposits, trades and the
-        agent&apos;s reasons will show up here.
+        No vault yet. Your first{' '}
+        <Link href="/invest" className="text-brand hover:underline">
+          Buy
+        </Link>{' '}
+        creates it; its trades and the agent&apos;s reasons will show up here.
       </p>
     );
   else if (events.isLoading || decisions.isLoading)
