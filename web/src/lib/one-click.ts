@@ -169,15 +169,15 @@ export function buyStepRows(res: BuyResponse, notionalUsd: number, shortUsd?: nu
   const e = res.steps.ens;
   if (e) {
     const ok = toneOf(e.status) === 'ok';
-    const name = e.name ?? 'agent name';
+    const name = e.name ?? 'vault name';
     rows.push({
       key: 'ens',
       tone: toneOf(e.status),
       title: ok
-        ? `Agent name ${name}`
+        ? `Vault name ${name}`
         : e.status === 'error'
           ? `Could not register ${name}`
-          : 'Agent name',
+          : 'Vault name',
       notes: ok
         ? []
         : note(e, e.status === 'dry-run' ? 'Live ENS registration is off.' : 'Not registered.'),

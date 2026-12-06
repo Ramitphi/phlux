@@ -34,7 +34,8 @@ export default function AccountPage() {
       <div>
         <h1 className="text-2xl font-semibold">Your account</h1>
         <p className="mt-1 text-sm text-muted">
-          One vault address on every chain and one ENS name for your agent.
+          One vault address on every chain and one ENS name for your vault, managed by the Phlux
+          agent.
         </p>
       </div>
 
@@ -79,7 +80,7 @@ export default function AccountPage() {
                 </span>
               </Row>
             ))}
-            <Row label="Agent name">
+            <Row label="Vault name">
               {a?.ens ? (
                 <a
                   href={ensAppLink(a.ens)}
@@ -103,7 +104,7 @@ export default function AccountPage() {
           <Link href="/invest" className="text-brand hover:underline">
             Buy
           </Link>{' '}
-          creates the vault, names your agent (optional) and funds it, with one signature.
+          creates the vault, names your vault and funds it, with one signature.
         </p>
       )}
     </section>

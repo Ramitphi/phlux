@@ -1,6 +1,6 @@
 'use client';
 
-// Public agent profile body (WP-46). Everything is read live: ENS records via GET /v1/agents,
+// Public vault profile body (WP-46). Everything is read live: ENS records via GET /v1/agents,
 // deployed flags via GET /v1/accounts/:owner, holdings via /v1/ui/portfolio, decisions via HCS.
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -91,7 +91,7 @@ export function ProfileView({ handle }: { handle: string }) {
     return (
       <section className="mx-auto max-w-xl space-y-3 border border-dashed border-line p-8 text-center">
         <h1 className="font-mono text-xl font-semibold">{name}</h1>
-        <p className="text-muted">This agent name isn&apos;t registered yet.</p>
+        <p className="text-muted">This vault name isn&apos;t registered yet.</p>
         <Link
           href="/invest"
           className="inline-block border border-line bg-accent px-4 py-2 font-semibold text-ink"
@@ -110,11 +110,15 @@ export function ProfileView({ handle }: { handle: string }) {
   return (
     <div className="space-y-5">
       <header className="border-b-2 border-line pb-4">
-        <p className="text-xs uppercase tracking-wide text-muted">Phlux agent</p>
+        <p className="text-xs uppercase tracking-wide text-muted">Phlux vault</p>
         <h1 className="break-all font-mono text-2xl font-semibold">{v.name}</h1>
         {v.description && <p className="mt-1 text-muted">{v.description}</p>}
         <p className="mt-2 text-sm">
           <Ext href={v.ensUrl}>View on ENS</Ext>
+        </p>
+        <p className="mt-1 text-sm">
+          <span className="text-muted">Managed by </span>
+          <Ext href={v.manager.href}>{v.manager.name}</Ext>
         </p>
       </header>
 
