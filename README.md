@@ -28,6 +28,9 @@ Any AI agent can use the same features over an **x402-paid API**; the web app is
 ### Live results
 - **2026-12-04, quote:** a $50 GOOGL buy against a Chainlink reference of ≈ $285.01. Robinhood Chain (Uniswap) won at **$285.70** all-in per share, ahead of Base ($285.80), Hedera/SODAX ($287.21) and Ethereum ($293.67, where gas dominates at $50).
 - **2026-12-05, one-click buy on mainnet:** one wallet signature created vault `0x2382…7F77` on Base, registered `p02f9be9d.phluxtrade.eth`, funded the vault and bought **0.0177 GOOGLc** through Uniswap.
+- **2026-12-06, ENS manager profile:** the agent wrote its records (agent-context, endpoints, Hedera account, HCS topic) to `phluxtrade.eth` ([Etherscan](https://etherscan.io/tx/0xf4f16e72f2a1db2573c0559591ce87bf77eb2ce2c7aa1ea6f0e71427b608c4a5)).
+- **2026-12-06, Hedera DeFi action:** the agent ranked all venues, then associated its account `0.0.10977024` with SODAX GOOGL ([HashScan](https://hashscan.io/mainnet/transaction/0.0.10977024-1796563034-010430410)) and bought **0.0104 GOOGL on Hedera via SODAX** with 59.5 of its own HBAR ([HashScan](https://hashscan.io/mainnet/transaction/0.0.995584-1796563050-606342142)).
+- **2026-12-06, fund-manager run:** the 15-minute loop checked the vault, found moving GOOGL from Base to Robinhood would net −$0.04 (−87 bps) after costs, and logged **hold** to HCS ([topic](https://hashscan.io/mainnet/topic/0.0.10978123)).
 
 ## How the agent decides
 For an order of `S` USD, on each venue `c` (full model: [ARCHITECTURE §3](docs/ARCHITECTURE.md#3-decision-model)):
@@ -43,18 +46,19 @@ effective_c = q_c × (1 + (gas_c + rebal_c) / S)
 - **The vault is the user's.** Only the owner can withdraw, change the policy, or replace or revoke the agent. The agent key can only call `execute` on allowlisted targets (Universal Router, Permit2, CCTP, LI.FI) with allowlisted tokens, within daily USDC caps, and the vault checks `minOut` on its own balance.
 - **One shared agent key (the "fund manager")** trades for every vault. A leaked agent key can trade within caps but can't withdraw.
 - **The admin key** on the server can create vaults for users (the factory accepts the owner or the admin) and set the config for *new* vaults. It can't touch existing vaults' funds.
-- **Kill switches:** `VAULTS_LIVE`, `ENS_REGISTER_LIVE` and `EXECUTE_LIVE` are on unless set to `"false"`; there are also daily limits on vault creations and ENS registrations.
+- **Kill switches:** `VAULTS_LIVE`, `ENS_REGISTER_LIVE`, `EXECUTE_LIVE`, `REBALANCE_LIVE` and `HEDERA_ACTION_LIVE` are on unless set to `"false"`; there are also daily limits on vault creations and ENS registrations.
 
 ## Use Phlux as an agent (x402)
-Agents call the API and pay per request with [x402](https://x402.org): **USDC or HBAR on Hedera** (Blocky402 facilitator) or **USDC on Base** (Coinbase CDP). Payment options are a config list ([`agent/src/payments/options.ts`](agent/src/payments/options.ts)).
+Agents call the API and pay per request with [x402](https://x402.org): **USDC or HBAR on Hedera** (Blocky402 facilitator, paid to the agent's account `0.0.10977024`), plus **USDC on Base** (Coinbase CDP) when the CDP keys are configured. An agent gets the same service a person gets from the Buy button: `POST /v1/agent/buy` buys into the agent's own vault on the cheapest chain, and the fund manager then maintains that vault. Payment options are a config list ([`agent/src/payments/options.ts`](agent/src/payments/options.ts)).
 
 | Endpoint | Paid | What it does |
 |---|---|---|
 | `GET /v1/quote?asset=GOOGL&side=buy&notionalUsd=50` | yes | Live pipeline: venues → reference → ranking → policy → HCS log |
 | `POST /v1/ask` | yes | Natural language in, ranked quote + explanation out |
-| `POST /v1/buy` | auth | One-click buy: decide → vault → ENS name → fund (signed transfer to the vault) → trade |
+| `POST /v1/agent/buy` | yes ($0.05 fee) | The one-click buy for agents: decide → vault → ENS name → fund (the agent's EIP-3009 transfer into its vault) → trade. A failed buy isn't charged |
+| `POST /v1/buy` | signed transfer | The same one-click buy, used by the web app |
 | `GET/POST /v1/accounts` | x402 or owner signature | Open a vault account, read it, submit trade intents |
-| `POST /v1/orders` | yes | Buy via SODAX on Hedera, delivered to the payer |
+| `POST /v1/orders` | x402 when `ORDERS_LIVE=true` (otherwise a priced preview) | Buy via SODAX on Hedera, delivered to the payer's Hedera account |
 | `GET /v1/agents/:name`, `/v1/agents/by-owner/:owner` | free | Vault and agent directory backed by ENS |
 | `GET /v1/preview/quote` | free (≤ $100) | Same ranking, for trying the API |
 | `/.well-known/agent.json` | free | A2A agent card (capabilities, prices) |
